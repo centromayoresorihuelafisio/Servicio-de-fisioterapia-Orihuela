@@ -2,6 +2,9 @@
          Sin scriptlets: include() no los evalua. */
 
       html, body { height: 100%; }
+      /* Móvil (estrecho, o en horizontal con poca altura; sección 20): se desplaza la página entera y la cabecera sube con la lista,
+         en vez de quedarse fija con la lista en una ventanita. En el ordenador no cambia nada. */
+      @media (max-width: 760px), (max-height: 500px) { html, body { height: auto; } }
 
       /* Fase 2 (sección 20 de CONTEXTO.md): todo lo propio de la Agenda va dentro de :where(.sec-agenda) { … } con anidado nativo de CSS.
          La clase .sec-agenda la lleva <body>. :where() no suma especificidad: cada regla pesa lo mismo que antes. Las reglas sobre
@@ -676,6 +679,7 @@
 
       /* ===== Panel de resumen (columna derecha) ===== */
       .cuerpo { flex: 1; min-height: 0; display: flex; }
+      @media (max-width: 760px), (max-height: 500px) { .cuerpo { flex: none; } }   /* móvil: crece con la semana y se desplaza la página (arriba) */
       .cuerpo > .tabla-wrap { min-width: 0; }
       .resumen { display: none; width: 300px; flex: none; overflow-y: auto; padding: 1rem; background: var(--md-bg); border-left: 1px solid var(--md-outline);
         flex-direction: column; gap: .9rem; scrollbar-width: thin; }

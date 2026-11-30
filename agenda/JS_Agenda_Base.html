@@ -208,6 +208,13 @@
         if (Secciones.activa() !== 'agenda') { scrollAHoyPendiente = true; return; }
         var wrap = document.getElementById('agTablaWrap');
         var filaHoy = wrap.querySelector('tr.fila-dia.hoy');
+        // En el móvil la tabla no se desplaza por dentro: se desplaza la página entera (CSS_Agenda, sección 20).
+        // Si hoy es el primer día mostrado (o no está en la semana), arriba del todo, con la cabecera a la vista.
+        if (window.matchMedia('(max-width: 760px), (max-height: 500px)').matches) {   // la misma condición que en CSS_Agenda
+          var primero = filaHoy && filaHoy === wrap.querySelector('tr.fila-dia');
+          window.scrollTo(0, filaHoy && !primero ? Math.max(0, filaHoy.getBoundingClientRect().top + window.scrollY) : 0);
+          return;
+        }
         if (!filaHoy) { wrap.scrollTop = 0; return; }
         var thead = wrap.querySelector('thead');
         var alto = thead ? thead.offsetHeight : 0;

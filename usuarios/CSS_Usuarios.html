@@ -2,6 +2,9 @@
          Sin scriptlets: include() no los evalua. */
 
       html, body { height: 100%; }
+      /* Móvil (estrecho, o en horizontal con poca altura; sección 20): se desplaza la página entera y la cabecera sube con la lista,
+         en vez de quedarse fija con la lista en una ventanita. En el ordenador no cambia nada. */
+      @media (max-width: 760px), (max-height: 500px) { html, body { height: auto; } }
 
       /* Fase 2 (sección 20 de CONTEXTO.md): todo lo propio de Usuarios va dentro de :where(.sec-usuarios) { … } con anidado nativo de CSS.
          La clase .sec-usuarios la lleva <body>. :where() no suma especificidad: cada regla pesa lo mismo que antes. Las reglas sobre
@@ -24,6 +27,7 @@
       /* .toast-deshacer: definido en ui/CSS_Global (V3) */
 
       .tabla-wrap { flex: 1; overflow: auto; }
+      @media (max-width: 760px), (max-height: 500px) { .tabla-wrap { flex: none; } }   /* móvil: crece con la lista y se desplaza la página (arriba) */
       table { border-collapse: collapse; width: 100%; }
       thead th {
         position: sticky; top: 0; background: var(--md-surface-variant); color: var(--md-on-surface-med);

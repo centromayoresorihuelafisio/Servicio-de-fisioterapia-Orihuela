@@ -433,7 +433,7 @@
       /* --- Piezas comunes de las cuatro pestanas (Usuarios, Agenda, Valoraciones, Estadisticas): barra de pestanas,
              cabecera, botones de la barra y buscador. Una sola definicion; cada pagina solo anade su colocacion
              (relleno de la cabecera, ancho del buscador...). (V7, 30-oct-2026) --- */
-      nav.tabs-cambio { display: flex; gap: .25rem; flex-shrink: 0; background: var(--md-bg); padding: .5rem .75rem 0; border-bottom: 1px solid var(--md-outline); }
+      nav.tabs-cambio { display: flex; flex-wrap: wrap; gap: .25rem; flex-shrink: 0; background: var(--md-bg); padding: .5rem .75rem 0; border-bottom: 1px solid var(--md-outline); }
       nav.tabs-cambio a.tab-cambio {
         display: inline-flex; align-items: center; gap: .4rem; background: transparent; color: var(--md-primary-dark); text-decoration: none;
         font-family: var(--font); font-weight: 600; font-size: var(--fs-sm); padding: .5rem 1rem; border-radius: var(--md-shape-sm) var(--md-shape-sm) 0 0;
@@ -442,10 +442,11 @@
       nav.tabs-cambio a.tab-cambio:hover { background: color-mix(in srgb, var(--md-primary) 6%, transparent); }
       nav.tabs-cambio a.tab-cambio.activo { background: var(--md-primary-container); color: var(--md-primary-dark); cursor: default; }
       nav.tabs-cambio a.tab-cambio .material-symbols-outlined { font-size: 18px; }
-      /* Pantalla estrecha (Android, solo para mirar; sección 20): pestañas solo con icono y, si aun así no cabe, en dos filas.
-         Si la barra fuera más ancha que la pantalla, Chrome alejaría toda la página y la app se vería encogida en una esquina. */
-      @media (max-width: 640px) {
-        nav.tabs-cambio { flex-wrap: wrap; padding-inline: .5rem; }
+      /* Pantalla estrecha (Android, solo para mirar; sección 20): pestañas solo con icono. La barra se parte en dos filas si no cabe
+         (a cualquier ancho: en el ordenador cabe siempre en una). Si la barra fuera más ancha que la pantalla, Chrome alejaría toda
+         la página y la app se vería encogida en una esquina. */
+      @media (max-width: 760px) {
+        nav.tabs-cambio { padding-inline: .5rem; }
         nav.tabs-cambio a.tab-cambio { font-size: 0; gap: 0; padding: .5rem .75rem; }
       }
 
