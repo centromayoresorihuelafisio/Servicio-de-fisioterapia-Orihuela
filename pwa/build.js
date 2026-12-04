@@ -125,7 +125,7 @@ function cabeza(html, nombre, soloEnlaces) {
   extra.push('<meta name="theme-color" content="' + COLOR + '">',
     '<link rel="manifest" href="manifest.json">',
     '<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">',
-    '<link rel="apple-touch-icon" href="iconos/icono-192.png">');
+    '<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">');
   if (!soloEnlaces) extra.push('<link rel="stylesheet" href="pwa.css?v=__V__">',
     '<script src="' + (conSim ? '../pwa-mock.js"></script>\n<script src="' : '') + 'pwa.js?v=__V__"></script>');
   const partes = html.split(/<head>/i);
