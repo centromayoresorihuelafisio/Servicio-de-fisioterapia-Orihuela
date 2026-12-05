@@ -1,10 +1,12 @@
 // pwa/iconos.js — Iconos de la app instalable (CONTEXTO.md, sección 20), sin dependencias.
 // Desde el 4-dic-2026 los iconos son archivos ya hechos en pwa/iconos/ (tablilla azul con hoja, cruz roja y tick verde,
 // estilo MaterialOS, de la skill «iconos-app»): icono.svg, icono-192.png e icono-512.png con fondo transparente, e
-// icono-maskable-512.png y apple-touch-icon.png con fondo liso a sangre para Android y Apple. Para cambiar el icono basta
-// con sustituir esos cinco archivos. Antes se dibujaba aquí por código (cruz con latido sobre gris, 9-nov-2026).
-// BARRA es el color de la barra de la ventana (--md-bg claro); pwa/manifest.json lo repite en theme_color: si cambia uno,
-// cambia el otro. Lo usa pwa/build.js.
+// icono-maskable-512.png y apple-touch-icon.png con fondo liso a sangre para Android y Apple, del color BARRA (5-dic-2026,
+// regenerados con «iconos_fabio.py <salida> fisioterapia #f8f9fa» de la skill), para que la pantalla de carga no muestre
+// ningún cuadrado. Para cambiar el icono basta con sustituir esos cinco archivos; si cambia BARRA, hay que regenerar esos
+// dos PNG. Antes se dibujaba aquí por código (cruz con latido sobre gris, 9-nov-2026).
+// BARRA es el fondo de la app (--md-bg claro) y el de la barra de la ventana; pwa/manifest.json lo repite en theme_color
+// y background_color, y pwa/build.js lo pone de fondo en el <html> de index.html: si cambia uno, cambia el resto.
 'use strict';
 const fs = require('fs'), p = require('path');
 
