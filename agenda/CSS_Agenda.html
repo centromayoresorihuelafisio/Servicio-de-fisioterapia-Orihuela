@@ -888,6 +888,17 @@
       td.acciones-fila .acc-pill { position: absolute; right: .6rem; top: 50%; transform: translate(6px, -50%); }
       tbody tr:hover td.acciones-fila .acc-pill, tbody tr.seleccionada td.acciones-fila .acc-pill, td.acciones-fila .acc-pill:focus-within { transform: translate(0, -50%); }
       @media (hover: none) { td.acciones-fila .acc-pill { transform: translate(0, -50%); } }
+      /* Pantalla táctil (Android; sección 20): en la Cuadrícula los botones van en una segunda línea dentro de la cita, debajo del nombre,
+         en vez de flotar encima y taparlo. */
+      @media (hover: none) {
+        .cal-cita { flex-wrap: wrap; row-gap: .3rem; }
+        .cal-acc { position: static; transform: none; flex-basis: 100%; justify-content: flex-start; box-shadow: none; }
+      }
+      /* Móvil (misma condición que html, body arriba): Hora y Usuario dejan de estar fijas a la izquierda. Juntas ocupan más que la
+         pantalla y, al desplazar a los lados, tapaban el resto de columnas (nombre completo, acciones). */
+      @media (max-width: 760px), (max-height: 500px) {
+        thead th:nth-child(1), tbody tr:not(.fila-dia) td:nth-child(1), thead th:nth-child(2), tbody td:nth-child(2) { position: relative; left: auto; box-shadow: none; }
+      }
 
       /* ===== Resumen del día: discreto en reposo, color solo si hay algo que hacer ===== */
       .dia-resumen { margin-left: auto; display: flex; align-items: center; gap: .6rem; flex-shrink: 0; }
