@@ -360,7 +360,7 @@
         uno(G1, 'Bajas por abandono', ab.total, num(ab.total), 'usuarios', ab.umbral + ' o más faltas «No asistido» en el periodo',
           'De ' + plural(ab.usuariosConRegistro, 'usuario', 'usuarios') + ' con citas registradas', '', 'detAgenda');
         uno(G1, 'Índice de absentismo', fa.porcentaje, pct(fa.porcentaje), '%', plural(fa.noAsistido, 'falta', 'faltas') + ' «No asistido»',
-          'Sobre ' + plural(fa.n, 'cita con asistencia registrada', 'citas con asistencia registrada'),
+          'Sobre ' + plural(fa.base, 'cita', 'citas') + ', sin contar ' + plural(fa.justificada, 'justificada', 'justificadas'),
           fa.sinRegistrar ? plural(fa.sinRegistrar, 'cita pasada', 'citas pasadas') + ' sin registrar' : '', 'detAgenda');
 
         var pd = pctDe(d.mejoran, d.n), pf = pctDe(f.mejoran, f.n), pa = pctDe(a.mejoran, a.n);
@@ -384,7 +384,7 @@
           plural(oc.total.reservadas, 'cita', 'citas') + ' en ' + plural(oc.total.huecos, 'hueco abierto', 'huecos abiertos'),
           oc.fueraDeParrilla ? plural(oc.fueraDeParrilla, 'cita fuera', 'citas fuera') + ' de un hueco abierto (no cuentan)' : '');
         kpi('% de faltas', pct(fa.porcentaje), plural(fa.noAsistido, 'no asistida', 'no asistidas'),
-          'Calculado con ' + plural(fa.n, 'cita con asistencia registrada', 'citas con asistencia registrada'),
+          'Calculado con ' + plural(fa.base, 'cita', 'citas') + ', sin contar ' + plural(fa.justificada, 'justificada', 'justificadas'),
           fa.sinRegistrar ? plural(fa.sinRegistrar, 'cita pasada', 'citas pasadas') + ' sin registrar' : '');
         kpi('Reincidentes', num(re.total), re.pct == null ? '' : pct(re.pct) + ' de los usuarios con citas registradas',
           re.umbral + ' faltas o más · de ' + plural(re.usuariosConRegistro, 'usuario', 'usuarios'), '');

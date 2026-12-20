@@ -60,7 +60,7 @@
                   { etiqueta: 'Pendiente (futuras)', valor: fa.pendiente, clase: 5 }],
           formato: num, descripcion: 'Número de citas por estado de asistencia'
         });
-        nota('nAsistencia', 'El % de faltas se calcula con las ' + fa.n + ' citas con asistencia registrada (Asistido + No asistido + Justificada); «Sin registrar» y «Pendiente» quedan fuera.');
+        nota('nAsistencia', 'El % de faltas se calcula con las ' + fa.base + ' citas asistidas y no asistidas; «Justificada» va aparte, y «Sin registrar» y «Pendiente» quedan fuera.');
 
         var cuerpo = $('cuerpoReinc');
         limpiar(cuerpo);
@@ -278,7 +278,7 @@
         uni('Ocupación por franja', ['Hora'].concat(cabOc), oc.porFranja.map(function (x) { return [x.hora].concat(filaOc(x)); }));
         uni('Asistencia', ['Concepto', 'Valor'], [
           ['Asistido', fa.asistido], ['No asistido', fa.noAsistido], ['Justificada', fa.justificada], ['Sin registrar (ya pasadas)', fa.sinRegistrar], ['Pendiente (futuras)', fa.pendiente],
-          ['Citas con asistencia registrada', fa.n], ['% de faltas (índice de absentismo)', fa.porcentaje], ['Usuarios con citas registradas', re.usuariosConRegistro],
+          ['Citas con asistencia registrada', fa.n], ['Citas con las que se calcula el % (sin justificadas)', fa.base], ['% de faltas (índice de absentismo)', fa.porcentaje], ['Usuarios con citas registradas', re.usuariosConRegistro],
           ['Reincidentes (' + re.umbral + ' faltas o más)', re.total], ['Abandonos (' + ab.umbral + ' faltas o más)', ab.total]]);
 
         var m = p.porMes.meses;

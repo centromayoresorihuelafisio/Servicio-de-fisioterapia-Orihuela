@@ -700,12 +700,12 @@ window.PanelHC = {
   function htmlAsistencia() {
     var a = asistencia, cab = function (extra) { return '<div class="th"><span class="ic sm ok">' + svg('cal') + '</span><span class="k">Asistencia a citas</span></div>'; };
     if (!a) return '<div class="tile asist">' + cab() + '<div class="vacio-tile">No se pudo leer la Agenda.</div></div>';
-    var tot = a.asistidas + a.noAsistidas + a.justificadas, pct = tot ? Math.round(100 * a.asistidas / tot) : 0;
+    var tot = a.asistidas + a.noAsistidas + a.justificadas, base = a.asistidas + a.noAsistidas, pct = base ? Math.round(100 * a.asistidas / base) + ' %' : '—';   // las justificadas no entran en el %
     var ult = episodios[episodios.length - 1];
     var nota = [];
     if (a.telefonoDistinto) nota.push(a.telefonoDistinto + ' cita(s) con el mismo nombre y otro teléfono no se cuentan');
     if (a.otras) nota.push(a.otras + ' con un valor de asistencia no clasificado');
-    var tit = 'Desde ' + (ult && ult.ingreso ? fmtISO(ult.ingreso) : 'el principio') + ', según la Agenda. Las citas pendientes no cuentan en el porcentaje.' + (nota.length ? ' · ' + nota.join(' · ') : '');
+    var tit = 'Desde ' + (ult && ult.ingreso ? fmtISO(ult.ingreso) : 'el principio') + ', según la Agenda. Las citas justificadas y las pendientes no cuentan en el porcentaje.' + (nota.length ? ' · ' + nota.join(' · ') : '');
     if (!tot) return '<div class="tile asist" title="' + esc(tit) + '">' + cab() + '<div class="v">—</div><div class="tr"><span class="vacio-tile">Sin citas pasadas</span></div></div>';
     // Aviso de absentismo: ABSENTISMO_UMBRAL o más faltas «No asistido» desde el último ingreso (el umbral lo manda el servidor).
     var aviso = a.umbralAbsentismo && a.noAsistidas >= a.umbralAbsentismo;
@@ -713,7 +713,7 @@ window.PanelHC = {
       (aviso ? '<span class="hc-chip sm mal" title="' + a.noAsistidas + ' faltas sin justificar desde el último ingreso">Aviso de absentismo</span>' : '') +
       '<div class="asist-filas"><div class="asist-fila ok"><i></i>Asistidas<b>' + a.asistidas + '</b></div><div class="asist-fila mal"><i></i>No asistidas<b>' + a.noAsistidas + '</b></div><div class="asist-fila av"><i></i>Justificadas<b>' + a.justificadas + '</b></div></div>' +
       '<div class="stack suave" role="img" aria-label="Reparto de asistencias"><i class="s-ok" style="flex:' + a.asistidas + '"></i><i class="s-mal" style="flex:' + a.noAsistidas + '"></i><i class="s-av" style="flex:' + a.justificadas + '"></i></div>' +
-      '<div class="tr"><span>' + pct + ' % · ' + tot + ' citas' + (a.pendientes ? ' · ' + a.pendientes + ' pend.' : '') + '</span></div></div>';
+      '<div class="tr"><span>' + pct + ' · ' + tot + ' citas' + (a.pendientes ? ' · ' + a.pendientes + ' pend.' : '') + '</span></div></div>';
   }
 
   /* ---------- notas clínicas: autoajuste, autoguardado ---------- */

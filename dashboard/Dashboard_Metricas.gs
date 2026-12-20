@@ -12,8 +12,8 @@
  *    Ocupación EFECTIVA = solo citas «Asistido» ÷ huecos abiertos. Solo cuentan los días ya transcurridos (hasta hoy).
  *  · Una cita que cae fuera de un hueco abierto (hora cerrada después, festivo...) NO entra en el cociente (daría más del
  *    100 %): se cuenta aparte en `fueraDeParrilla`.
- *  · % de faltas = No asistido ÷ (Asistido + No asistido + Justificada). «Pendiente» queda fuera; si su fecha ya pasó se
- *    cuenta como «sin registrar».
+ *  · % de faltas = No asistido ÷ (Asistido + No asistido). «Justificada» se cuenta aparte y no entra (20-dic-2026, mismo criterio
+ *    que la app de Asistencia). «Pendiente» también queda fuera; si su fecha ya pasó se cuenta como «sin registrar».
  *  · Reincidente = usuario con `umbral` (por defecto 2) o más citas «No asistido» en el periodo.
  *  · Con filtros de usuario la ocupación es la parte de la capacidad total que ocupa ese grupo: los huecos no dependen del usuario.
  */
@@ -128,6 +128,7 @@ function dashCalcularCitas_(e) {
     else cont.pendiente++;
   });
   const registradas = cont.asistido + cont.noAsistido + cont.justificada;
+  const base = cont.asistido + cont.noAsistido;      // citas con las que se calcula el % de faltas (sin las justificadas)
 
   const lista = Object.keys(porUsuario)
     .filter(id => porUsuario[id].noAsistidas >= umbral)
@@ -139,7 +140,7 @@ function dashCalcularCitas_(e) {
 
   return {
     ocupacion: ocupacion,
-    faltas: Object.assign({ n: registradas, porcentaje: dashPct_(cont.noAsistido, registradas) }, cont),
+    faltas: Object.assign({ n: registradas, base: base, porcentaje: dashPct_(cont.noAsistido, base) }, cont),
     atendidos: { usuarios: nAtendidos, sesiones: cont.asistido, media: nAtendidos ? Math.round(cont.asistido / nAtendidos * 10) / 10 : null },
     abandonos: { umbral: DASH_UMBRAL_ABANDONO_, total: nAbandonos, usuariosConRegistro: usuariosConRegistro },
     reincidentes: { umbral: umbral, total: lista.length, usuariosConRegistro: usuariosConRegistro, pct: dashPct_(lista.length, usuariosConRegistro), lista: lista.slice(0, 20) }
