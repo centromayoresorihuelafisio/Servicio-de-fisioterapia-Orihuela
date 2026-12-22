@@ -1,40 +1,188 @@
-# Publica la app instalable (PWA; CONTEXTO.md, sección 20) en GitHub Pages cada vez que cambia su código en main.
-# Monta pwa/dist/ con node pwa/build.js (sin dependencias) y lo sube a Pages.
-# Hace falta, una vez: Settings › Pages › Build and deployment › Source: «GitHub Actions».
-# Orden de cada subida (sección 0): clasp push y clasp deploy -i ANTES de git push, para que el servidor ya tenga
-# lo que pida la PWA nueva cuando esta se publique.
-name: Publicar PWA
+# Publica la app sola al guardar un cambio en main: primero la web (Apps Script) y después la app instalable (GitHub
+# Pages), para que el servidor ya tenga lo que pida la app nueva. Explicado para el dueño en README.md, «Mantener la app
+# sin Claude Code»; lo técnico, en CONTEXTO.md, secciones 9 y 20.
+#
+#   1. Comprueba el código. Si algo falla, no se publica nada: la app sigue como estaba y GitHub avisa por correo.
+#   2. Sube el código a Apps Script y crea la versión nueva en la implementación de siempre (misma dirección).
+#   3. Publica la app instalable.
+#   4. Comprueba que se puede entrar sin cuenta de Google.
+#
+# Para volver atrás: Actions › Publicar la app › Run workflow, con el código del commit que funcionaba.
+#
+# Hace falta, una vez: Settings › Pages › Source: «GitHub Actions», y dos secretos del repositorio (Settings › Secrets
+# and variables › Actions): CLASPRC_JSON (la sesión de clasp) y DEPLOYMENT_ID (la implementación real; no se escribe aquí
+# porque el repositorio es público). Sin ellos solo se publica la app instalable.
+name: Publicar la app
 
 on:
   push:
     branches: [main]
-    paths: ['**/*.html', 'core/*.gs', 'pwa/**', '.github/workflows/pwa.yml']
+    paths: ['**/*.gs', '**/*.html', 'appsscript.json', 'pwa/**', '.github/workflows/pwa.yml']
   workflow_dispatch:
+    inputs:
+      volver_a:
+        description: 'Para volver atrás: código del commit que funcionaba bien. Vacío = publicar lo que hay ahora.'
+        required: false
+        type: string
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# Nunca se corta una publicación a medias: la siguiente espera.
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  # Commit que unió el control de acceso a main. Volver a algo anterior reabriría la app sin contraseña (CONTEXTO.md, 17.9).
+  PRIMERA_CON_LOGIN: bbe8225e04268d5ea893a1911f6bc152b8f8e519
 
 jobs:
-  publicar:
+  web:
+    name: Comprobar y publicar la web
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # solo se usa al volver atrás, para guardar ese cambio en main
+    outputs:
+      publicada: ${{ steps.secretos.outputs.hay }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Recuperar la versión anterior pedida
+        if: inputs.volver_a != ''
+        env:
+          PEDIDO: ${{ inputs.volver_a }}
+        run: |
+          if ! [[ "$PEDIDO" =~ ^[0-9a-fA-F]{7,40}$ ]] || ! C=$(git rev-parse --verify --quiet "$PEDIDO^{commit}"); then
+            echo "::error::No existe ese código de commit. Cópialo de la lista de commits de GitHub."; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$C" HEAD; then
+            echo "::error::Ese commit no pertenece a main."; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$PRIMERA_CON_LOGIN" "$C"; then
+            echo "::error::Ese commit es anterior al control de acceso: la app quedaría abierta sin contraseña. No se permite."; exit 1
+          fi
+          # Vuelve todo el código, salvo los documentos y lo que hace falta para publicar.
+          git restore --source="$C" --staged --worktree -- . \
+            ':(exclude).github' ':(exclude)*.md' ':(exclude).claspignore' ':(exclude)comprobar/sintaxis.mjs'
+          if git diff --cached --quiet; then echo "::error::El código ya es igual al de ese commit."; exit 1; fi
+          echo "VUELTA=Volver a la versión $(git log -1 --format='%h (%s)' "$C")" >> "$GITHUB_ENV"
+
+      - name: Comprobar el código
+        run: |
+          node pwa/build.js
+          node comprobar/sintaxis.mjs
+          node comprobar/coherencia.mjs
+          for p in nombres copias sin_citas; do
+            if [ -f "comprobar/$p.mjs" ]; then node "comprobar/$p.mjs"; fi
+          done
+
+      - name: Mirar si está activada la publicación en Apps Script
+        id: secretos
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          if [ -n "$CLASPRC_JSON" ] && [ -n "$DEPLOYMENT_ID" ]; then echo "hay=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=no" >> "$GITHUB_OUTPUT"
+            echo "::warning::Faltan los secretos CLASPRC_JSON o DEPLOYMENT_ID: solo se publica la app instalable, no la web."
+          fi
+
+      - name: No volver atrás a medias
+        if: inputs.volver_a != '' && steps.secretos.outputs.hay == 'no'
+        run: |
+          echo "::error::Sin los secretos no se puede volver atrás en la web, así que no se ha cambiado nada."; exit 1
+
+      - name: Instalar clasp
+        if: steps.secretos.outputs.hay == 'si'
+        run: npm install --global --ignore-scripts @google/clasp@3.4.1
+
+      - name: Preparar la conexión con Google
+        if: steps.secretos.outputs.hay == 'si'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$CLASPRC_JSON" | sed '1s/^\xEF\xBB\xBF//' > ~/.clasprc.json
+          if ! clasp versions > /tmp/versiones.txt 2>/tmp/error.txt; then
+            cat /tmp/error.txt
+            echo "::error::Google no acepta la conexión. Hay que renovar el secreto CLASPRC_JSON (README, «Si algo falla»)."; exit 1
+          fi
+          # Se suben exactamente los archivos de la app, ni uno más ni uno menos.
+          clasp status --json | jq -r '.filesToPush[]' | LC_ALL=C sort > /tmp/clasp.txt
+          git ls-files '*.gs' '*.html' appsscript.json ':!pwa' ':!sim' ':!comprobar' ':!.github' | LC_ALL=C sort > /tmp/git.txt
+          if ! diff /tmp/git.txt /tmp/clasp.txt; then
+            echo "::error::La lista de archivos que se subirían a Apps Script no es la esperada. No se ha subido nada."; exit 1
+          fi
+          # Google admite 200 versiones por proyecto.
+          N=$(grep -oE '[0-9]+ versions?' /tmp/versiones.txt | head -1 | grep -oE '[0-9]+' || echo 0)
+          echo "Versiones guardadas en Google: $N de 200." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$N" -ge 200 ]; then
+            echo "::error::Google ya guarda 200 versiones, que es el máximo. Borra las viejas (README, «Límite de versiones»)."; exit 1
+          elif [ "$N" -ge 190 ]; then
+            echo "::warning::Quedan $((200 - N)) publicaciones antes del límite de Google. Borra versiones viejas (README, «Límite de versiones»)."
+          fi
+
+      - name: Guardar la vuelta atrás en main
+        if: inputs.volver_a != ''
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$VUELTA"
+          git push origin HEAD:main
+
+      - name: Publicar la web
+        if: steps.secretos.outputs.hay == 'si'
+        env:
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          clasp push --force
+          clasp deploy -i "$DEPLOYMENT_ID" -d "$(git log -1 --format=%s)"
+
+      - name: Borrar la conexión con Google
+        if: always()
+        run: rm -f ~/.clasprc.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pwa/dist
+
+  pwa:
+    name: Publicar la app instalable
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.despliegue.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: node pwa/build.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: pwa/dist
       - id: despliegue
         uses: actions/deploy-pages@v4
+
+  acceso:
+    name: Comprobar que se puede entrar
+    needs: [web, pwa]
+    if: needs.web.outputs.publicada == 'si'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Entrar sin cuenta de Google
+        env:
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          for i in 1 2 3; do
+            R=$(curl -sL --max-time 60 -H 'Content-Type: text/plain' --data '{"token":"","accion":"conectarPWA","datos":[]}' \
+              "https://script.google.com/macros/s/$DEPLOYMENT_ID/exec" || true)
+            if grep -qE 'Fisioterapia Orihuela|"CERRADA"' <<< "$R"; then echo "La app responde bien."; exit 0; fi
+            sleep 15
+          done
+          echo "::error::La versión nueva está publicada, pero Google no deja entrar sin cuenta («Necesitas acceso»). Cómo arreglarlo: README, «Si algo falla»."
+          exit 1

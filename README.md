@@ -4,6 +4,51 @@ Gestión del servicio de fisioterapia con **Google Sheets + Google Apps Script**
 
 Se usa como **Web App** (`doGet`): Usuarios, Agenda, Valoraciones, Estadísticas y Configuración como pestañas de una aplicación web, con usuario y contraseña propios y dos roles (administrador y usuario). La hoja es solo la base de datos: no tiene menús ni diálogos.
 
+## Mantener la app sin Claude Code
+
+Qué archivo controla cada pantalla: [`MAPA.md`](MAPA.md).
+
+### Pedir un cambio en un chat
+1. Descarga de GitHub `MAPA.md` y los archivos de la fila que toque (en cada archivo, botón «Download raw file») y adjúntalos.
+2. Escribe algo así: «No sé programar. Esta es mi app de Google Apps Script; lee el mapa y sus reglas. Quiero que en *(pantalla)* pase *(lo que quieres)*. Dime qué archivos cambian, dame cada uno completo y explícame qué debo probar.»
+3. No pegues nunca datos reales de usuarios, contraseñas ni la dirección de la app.
+
+### Guardar y publicar
+1. En la página del repositorio en GitHub, pulsa la tecla `.` (punto): se abre un editor en el navegador.
+2. Abre el archivo, selecciona todo, bórralo y pega el nuevo. Si cambian varios archivos, cámbialos todos **antes** de guardar.
+3. Icono de ramas de la izquierda (Source Control): escribe qué has cambiado y pulsa «Commit & Push».
+4. En GitHub, pestaña **Actions**, «Publicar la app»: en unos minutos debe salir en verde. Recarga la app y pruébala.
+
+Si sale en rojo en «Comprobar el código», no se ha publicado nada y la app sigue como estaba. Abre ese paso, copia las líneas que dicen «FALLO» o «REVISAR» y pégalas en el chat.
+
+### Volver a la versión anterior
+1. En GitHub, abre la lista de commits (el reloj, encima de los archivos) y busca el último con el que la app **iba bien**. Copia su código con el botón de copiar.
+2. **Actions** › «Publicar la app» › **Run workflow** › pega el código › **Run workflow**.
+
+Vuelve todo el código (web y app instalable) y queda guardado como un cambio más, así que también se puede deshacer. **No cambia los datos** de la hoja: para eso están las copias de seguridad (Configuración). No deja volver a versiones sin contraseña.
+
+Si GitHub no funciona y hay prisa: editor de Apps Script › Implementar › Gestionar implementaciones › lápiz › elige en «Versión» una anterior › Implementar. Solo cambia la web, y la próxima publicación lo sustituye. Nunca elijas una anterior al 2-nov-2026: no pide contraseña.
+
+### Si algo falla
+- **«Google no deja entrar sin cuenta» o «Necesitas acceso»**: editor de Apps Script › ejecuta cualquier función y acepta los permisos si los pide. Si sigue igual: Implementar › Gestionar implementaciones › lápiz › «Solo yo» › Implementar, y otra vez con «Cualquier usuario».
+- **«Google no acepta la conexión»**: en el ordenador, abre una terminal en la carpeta del proyecto, ejecuta `clasp login` y repite el primer comando de «Activar la publicación automática».
+
+### Límite de versiones
+Google guarda como máximo 200 versiones y cada publicación gasta una. Al llegar a 190, «Publicar la app» avisa. Para borrar las viejas: editor de Apps Script › Historial del proyecto › icono de la papelera (borrar versiones en bloque) › márcalas › Eliminar. Deja las 20 últimas. No se pierde código: todo está en GitHub.
+
+### Activar la publicación automática (una vez)
+En PowerShell, en la carpeta del proyecto. El primero guarda en GitHub, cifrada, la sesión de `clasp`; el segundo, cuál es la implementación real. Ninguno enseña los valores.
+
+```powershell
+@{tokens=@{default=(Get-Content "$HOME\.clasprc.json" -Raw | ConvertFrom-Json).tokens.default}} | ConvertTo-Json -Depth 5 | gh secret set CLASPRC_JSON
+```
+
+```powershell
+[regex]::Match((clasp deployments | Out-String), 'AKfy\S+(?= @\d)').Value | gh secret set DEPLOYMENT_ID
+```
+
+Para apagarla, borra esos dos secretos en GitHub › Settings › Secrets and variables › Actions.
+
 ## Estructura del proyecto
 
 | Carpeta | Contenido |
