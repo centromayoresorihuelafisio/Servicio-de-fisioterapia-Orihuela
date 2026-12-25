@@ -1118,7 +1118,7 @@ function imprimir(){
 
 // FICHA DE UN USUARIO: la aplicación del servicio abre este generador en un marco (…?ficha=1) y se hablan con mensajes.
 // Nunca llega ni sale el nombre. La hoja de un usuario no se queda en este navegador: ni como borrador ni en Recientes.
-const hojaFicha=()=>({v:1,veces:E.veces,dias:E.dias,registro:E.registro,actividad:E.caminar,observaciones:obs.trim(),items:E.hoja.map(({id,s,r,g,l,nota})=>({id,n:todos().get(id).n,s,r,g,l,nota:nota.trim()}))});
+const hojaFicha=()=>({v:1,veces:E.veces,dias:E.dias,hombre:E.hombre,registro:E.registro,actividad:E.caminar,observaciones:obs.trim(),items:E.hoja.map(({id,s,r,g,l,nota})=>({id,n:todos().get(id).n,s,r,g,l,nota:nota.trim()}))});
 const firmaFicha=()=>JSON.stringify([hojaFicha(),fi.motivo.trim()]);
 const pendienteFicha=()=>E.hoja.length>0&&firmaFicha()!==fi.firma;
 const decir=m=>parent.postMessage({v:1,...m},location.origin);
@@ -1127,8 +1127,8 @@ const resumenFicha=()=>E.hoja.map(x=>[todos().get(x.id).n+':',[[x.s,'serie','ser
 function abrirDesdeFicha(m){
   const h=m.hoja&&typeof m.hoja==='object'?m.hoja:null,d=sanear({...INICIAL,propios:{},plantillas:[],hoja:h?.items}),T=todos();
   const {hoja,veces,dias,hombre,registro,caminar,titulo}=E,faltan=(Array.isArray(h?.items)?h.items:[]).filter(x=>x&&!T.has(String(x.id))).map(x=>String(x.n||x.id));
-  fi={fuera:fi?.fuera||{hoja,veces,dias,hombre,registro,caminar,titulo},id:crypto.randomUUID(),motivo:'',firma:'',estado:'',fecha:/^\d{4}-\d\d-\d\d$/.test(m.fecha)?new Date(m.fecha+'T12:00').toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'}):'',anterior:h?String(m.idHoja||''):''};
-  E.hoja=d.hoja.filter(x=>T.has(x.id));E.veces=['1','2','3'].includes(String(h?.veces))?String(h.veces):'1';E.dias=h?.dias in VECES?h.dias:INICIAL.dias;E.hombre=m.hombre===true;E.titulo=String(m.titulo||'');
+  fi={fuera:fi?.fuera||{hoja,veces,dias,hombre,registro,caminar,titulo},id:crypto.randomUUID(),motivo:'',firma:'',envios:[],estado:'',fecha:/^\d{4}-\d\d-\d\d$/.test(m.fecha)?new Date(m.fecha+'T12:00').toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'}):'',anterior:h?String(m.idHoja||''):''};
+  E.hoja=d.hoja.filter(x=>T.has(x.id));E.veces=['1','2','3'].includes(String(h?.veces))?String(h.veces):'1';E.dias=h?.dias in VECES?h.dias:INICIAL.dias;E.hombre=h?.hombre===true||m.hombre===true;E.titulo=String(m.titulo||'');
   if(h){E.registro=h.registro===true;E.caminar=['','3','5','7'].includes(h.actividad)?h.actividad:'5'}
   nombre='';obs=String(h?.observaciones||'');sel=null;menu=capa='';if(h&&!faltan.length)fi.firma=firmaFicha();
   $('capa').hidden=true;$('ficha').innerHTML='';pintarBiblio();pintar();if(faltan.length)avisar('No está en este ordenador: '+faltan.join(', '));
@@ -1144,14 +1144,24 @@ function pintarFicha(){
 // Una hoja por visita: si se corrige y se vuelve a imprimir, va con el mismo id y sustituye a la de antes
 function guardarEnFicha(){
   if(!fi||fi.enviando||!pendienteFicha())return;
-  const firma=firmaFicha();fi.enviando=firma;fi.estado='';fi.salir=false;
-  clearTimeout(fi.reloj);fi.reloj=setTimeout(()=>respuestaFicha({id:fi.id,ok:false,error:'La ficha no responde.'}),30000);
+  const firma=firmaFicha();fi.enviando=firma;fi.envios.push(firma);fi.estado='';fi.salir=false;esperarFicha();
   decir({tipo:'ejercicios:guardar',id:fi.id,anterior:fi.anterior,titulo:E.titulo,motivo:fi.motivo.trim(),resumen:resumenFicha(),hoja:hojaFicha()});conFoco(pintarFicha);
 }
+// Se cuentan 30 segundos de página en marcha: con el cuadro de imprimir abierto se para todo, y ese tiempo no cuenta
+function esperarFicha(){
+  clearInterval(fi.reloj);let n=0;
+  fi.reloj=setInterval(()=>{if(++n>=30)finEnvio('La ficha no responde.')},1000);
+}
+function finEnvio(error){
+  clearInterval(fi.reloj);fi.enviando='';fi.estado=error===undefined?'bien':'mal';fi.error=error||'';
+  const irse=fi.irse;fi.irse=false;conFoco(pintarFicha);if(irse&&fi.estado==='bien')cerrarFicha();
+}
+// Las respuestas llegan en el orden de los envíos. Una que llega tarde también vale: si se guardó, se dice
 function respuestaFicha(m){
-  if(!fi?.enviando||m.id!==fi.id)return;
-  clearTimeout(fi.reloj);if(m.ok===true){fi.firma=fi.enviando;fi.estado='bien'}else{fi.estado='mal';fi.error=String(m.error||'')}
-  fi.enviando='';const irse=fi.irse;fi.irse=false;conFoco(pintarFicha);if(irse&&m.ok===true)cerrarFicha();
+  if(!fi||m.id!==fi.id||!fi.envios.length)return;
+  const f=fi.envios.shift(),ok=m.ok===true;if(ok)fi.firma=f;
+  if(fi.enviando&&fi.envios.length&&!(ok&&f===fi.enviando))return;
+  if(ok||f!==fi.firma)finEnvio(ok?undefined:String(m.error||''));
 }
 if(FICHA){
   addEventListener('message',ev=>{
