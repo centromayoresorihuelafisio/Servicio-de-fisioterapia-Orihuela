@@ -160,7 +160,7 @@ textarea.campo{resize:vertical;display:block}.campo::placeholder{color:var(--tex
 .pobs.vacia:empty::before{content:'Añadir observaciones';color:#666}
 .pobs.vacia:focus,.pobs.vacia:not(:empty){left:50%;width:184mm;text-align:left;font-size:12.5pt}
 /* Franja que solo sale al abrir el generador desde la ficha de un usuario */
-#ficha{display:grid;gap:8px;padding:0 16px 12px;font-size:14px}#fe{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#fe span{flex:1 1 150px}#ficha[hidden]{display:none}#ficha .campo{background:var(--sup)}#ficha .mal{color:light-dark(#a3301b,#ffb9a8);font-weight:700}
+#ficha{display:grid;gap:8px;padding:0 16px 12px;font-size:14px}#fe,#fb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#fe span,#fb span{flex:1 1 150px}#fb:empty{display:none}#ficha~#mesa[inert]{opacity:.55}#ficha[hidden]{display:none}#ficha .campo{background:var(--sup)}#ficha .mal{color:light-dark(#a3301b,#ffb9a8);font-weight:700}
 /* Hoja de registro */
 #reg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 14px;font-size:15px}#reg{display:grid;grid-template-columns:1fr auto}#reg .masreg{grid-column:1/-1}#reg>span{color:var(--texto2)}#reg .suave{justify-self:end}#reg .pos button{min-width:42px}
 .masreg{width:100%;min-height:52px;border:2px dashed var(--marca);border-radius:14px;color:var(--marca);font-weight:700;font-size:16px}
@@ -682,7 +682,8 @@ const num=(v,min,max)=>Math.min(max,Math.max(min,Math.round(Number(v)||0)));
 
 // ESTADO. Se guarda en el navegador; el nombre y las observaciones, nunca.
 const CLAVE='hojasEjercicios1';
-const FICHA=parent!==window&&/^http/.test(location.origin)&&new URLSearchParams(location.search).has('ficha');let fi=null,sinFicha=false,relojFicha;
+const FICHA=parent!==window&&/^http/.test(location.origin)&&new URLSearchParams(location.search).has('ficha');let fi=null,sinFicha=false,relojFicha,bib=null,bibFallo=false;
+const MAXN=FICHA?' maxlength="100"':'';
 const INICIAL={hoja:[],veces:'1',dias:'Todos los días',grande:false,dibujos:true,hombre:false,registro:false,caminar:'5',titulo:'',consejos:CONSEJOS,propios:{},retirados:[],plantillas:[],sinSerie:[],favs:[],mias:{},recientes:[]};
 const lista=a=>[...new Set((Array.isArray(a)?a:[]).map(String))];
 function sanear(d){
@@ -708,6 +709,8 @@ let E=null, guardaBien=true;
 try{E=sanear(JSON.parse(localStorage.getItem(CLAVE)))}catch{}
 E=E||structuredClone(INICIAL);
 function guardar(){
+  if(bib){guardarSuyo();return vigilarBib()}
+  if(FICHA&&!fi&&!sinFicha)return; // aún se está cargando
   try{localStorage.setItem(CLAVE,JSON.stringify(fi?{...E,...fi.fuera}:E))}
   catch{if(guardaBien){guardaBien=false;avisar('Este navegador no deja guardar. La hoja se puede imprimir igual.')}}
 }
@@ -717,6 +720,7 @@ const sanearImg=d=>Object.fromEntries(Object.entries(d&&typeof d==='object'?d:{}
 let I={};try{I=sanearImg(JSON.parse(localStorage.getItem(CLAVE_IMG)))}catch{}
 const dibujo=id=>I[id]??DIBUJOS[id]??'';
 function guardarImg(){
+  if(bib){vigilarBib();return true}
   try{localStorage.setItem(CLAVE_IMG,JSON.stringify(I));return true}
   catch{avisar('No queda sitio en este navegador para más dibujos. Este se perderá al cerrar.');return false}
 }
@@ -772,15 +776,15 @@ let modo='ejercicios',zona='',pos='',filt={m:[],o:[],v:[],x:[]},soloFav=false,ve
 const estrecha=matchMedia('(max-width:900px)');
 const app=$('app');
 
-function avisar(txt,deshacer){
+function avisar(txt,deshacer,boton='Deshacer'){
   $('aviso').firstElementChild.textContent=txt;
-  const b=$('aviso').lastElementChild;b.hidden=!deshacer;b.onclick=ev=>{ev.stopPropagation();$('aviso').hidden=true;deshacer()};
+  const b=$('aviso').lastElementChild;b.hidden=!deshacer;b.textContent=boton;b.onclick=ev=>{ev.stopPropagation();$('aviso').hidden=true;deshacer()};
   $('aviso').hidden=false;clearTimeout(reloj);reloj=setTimeout(()=>$('aviso').hidden=true,7000);
 }
 function conDeshacer(txt,hacer){
-  const antes=JSON.stringify(E),n=nombre,o=obs;
+  const antes=JSON.stringify(E),n=nombre,o=obs,im=I;
   sel=null;hacer();pintar();
-  avisar(txt,()=>{E=JSON.parse(antes);nombre=n;obs=o;sel=null;pintarBiblio();pintar()});
+  avisar(txt,()=>{E=JSON.parse(antes);if(I!==im){I=im;guardarImg()}nombre=n;obs=o;sel=null;pintarBiblio();pintar()});
 }
 // Al repintar, el foco del teclado vuelve al mismo control
 function conFoco(f){
@@ -860,7 +864,7 @@ function pintarPlantillas(){
   const esta=p=>q.every(w=>llano(p.nombre).includes(w)),tarjeta=(p,hoja,txt,abre,borra)=>`<div class="ficha"><button class="elige" ${abre}><span class="tira">${hoja.slice(0,4).map(x=>`<span>${foto(T.get(x.id))}</span>`).join('')}</span><span class="tx"><b>${esc(p.nombre)}</b><small>${txt}</small></span></button><button class="lapiz" ${borra} title="Borrar plantilla" aria-label="Borrar ${esc(p.nombre)}">${ic(IC.quita,18)}</button></div>`;
   const propias=E.plantillas.flatMap((p,i)=>{const v=p.hoja.filter(x=>T.has(x.id));return esta(p)?[tarjeta(p,v,`${cuantos(v.length)}, ${esc(cadaDia(p.veces))} al día`,`data-pl="${i}"`,`data-bp="${i}"`)]:[]});
   const deSerie=serie().filter(esta).map(p=>{const v=hojaSerie(p),m=[...new Set(v.flatMap(x=>T.get(x.id).m))].filter(k=>k!==MAT.W&&k!==MAT.A).map(k=>k.toLowerCase());return tarjeta(p,v,`${cuantos(v.length)}${m.length?', con '+m.join(' y '):', sin material'}`,`data-ps="${esc(p.nombre)}"`,`data-bs="${esc(p.nombre)}"`)});
-  $('fichas').innerHTML=`<form class="guardar"><b>Guardar la hoja actual</b><input class="campo" data-pn="" placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" value="${esc(n)}"><button class="lleno">Guardar plantilla</button><small>Se guardan los ejercicios, la pauta y las notas. No pongas datos de pacientes.</small></form>`
+  $('fichas').innerHTML=`<form class="guardar"><b>Guardar la hoja actual</b><input class="campo" data-pn=""${MAXN} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" value="${esc(n)}"><button class="lleno">Guardar plantilla</button><small>Se guardan los ejercicios, la pauta y las notas. No pongas datos de pacientes.</small></form>`
     +(propias.join('')+(deSerie.length?`<h3 class="tit">Por motivo de consulta</h3>${deSerie.join('')}`:'')||'<p class="nada">Ninguna plantilla coincide con la búsqueda.</p>');
 }
 
@@ -960,7 +964,7 @@ function pintar(){
 function pintarMenu(){
   $('menu').hidden=!menu;
   const sw=(k,t)=>`<button class="sw" role="switch" aria-checked="${E[k]}" data-sw="${k}">${t}<i></i></button>`;
-  $('menu').innerHTML=menu==='opc'?sw('grande','Letra grande')+sw('dibujos','Dibujos')+(E.hoja.length?`<form class="etq"><label for="etqh"><b>Etiquetar los ejercicios de la hoja</b></label><div class="junto"><input class="campo" id="etqh" list="etqs" placeholder="Etiqueta" autocomplete="off"><button class="suave">Etiquetar</button></div><datalist id="etqs">${Object.keys(E.mias).map(k=>`<option value="${esc(k)}">`).join('')}</datalist></form>`:'')+'<button class="suave solomovil" data-a="nueva">Hoja nueva</button>'
+  $('menu').innerHTML=menu==='opc'?sw('grande','Letra grande')+sw('dibujos','Dibujos')+(E.hoja.length?`<form class="etq"><label for="etqh"><b>Etiquetar los ejercicios de la hoja</b></label><div class="junto"><input class="campo" id="etqh"${MAXN} list="etqs" placeholder="Etiqueta" autocomplete="off"><button class="suave">Etiquetar</button></div><datalist id="etqs">${Object.keys(E.mias).map(k=>`<option value="${esc(k)}">`).join('')}</datalist></form>`:'')+'<button class="suave solomovil" data-a="nueva">Hoja nueva</button>'
     :menu==='cuando'?`<b>Cuándo se hacen</b>${seg('ve',['1','2','3'].map(v=>[v,cadaDia(v)]),E.veces,'ancho')}${seg('di',['Todos los días','5 días a la semana','Días alternos','3 días a la semana','2 días a la semana'].map(d=>[d,d]),E.dias,'ancho')}<button class="lleno" data-a="cuando">Hecho</button>`:'';
 }
 function abrirMenu(m){menu=menu===m?'':m;conFoco(pintarMenu);$('barra').querySelector('[data-a=opc]')?.setAttribute('aria-expanded',menu==='opc')}
@@ -1073,14 +1077,14 @@ function pintarCapa(){
     <div class="gr">Nivel${seg('fv',NIV.map((t,i)=>[String(i+1),t]),String(ed.v),'ancho')}</div>
     <div class="gr">Objetivo${chips(k=>`data-fo="${k}"`,OBJS,ed.o)}</div>
     <div class="gr">Material${chips(k=>`data-fm="${k}"`,MATS.slice(1),ed.m)}<p>Sin nada marcado, sale en «Sin material».</p></div>
-    <div class="gr">Mis etiquetas${(v=>v.length?chips(k=>`data-fx="${esc(k)}"`,v,ed.x):'')([...new Set([...Object.keys(E.mias),...ed.x])].sort((a,b)=>a.localeCompare(b,'es')))}<div class="junto"><input class="campo" data-f="nueva" value="${esc(ed.nueva)}" placeholder="Etiqueta nueva" aria-label="Etiqueta nueva" autocomplete="off"><button class="suave" data-a="masetq">Añadir</button></div></div>
+    <div class="gr">Mis etiquetas${(v=>v.length?chips(k=>`data-fx="${esc(k)}"`,v,ed.x):'')([...new Set([...Object.keys(E.mias),...ed.x])].sort((a,b)=>a.localeCompare(b,'es')))}<div class="junto"><input class="campo" data-f="nueva"${MAXN} value="${esc(ed.nueva)}" placeholder="Etiqueta nueva" aria-label="Etiqueta nueva" autocomplete="off"><button class="suave" data-a="masetq">Añadir</button></div></div>
     <label>Palabras para buscar<input class="campo" data-f="f" value="${esc(ed.f)}" autocomplete="off"><p>Músculos o términos de fisio. No salen en la hoja.</p></label>
     <div class="gr">Pauta habitual${pasos(ed)}${seg('l',LADOS,ed.l,'ancho')}<p>Pon 0 repeticiones si solo cuenta el tiempo, o 0 segundos si no hay que aguantar.</p></div></div>
     <footer>${ed.id?'<button class="suave" data-a="retirar">Eliminar</button>':''}<button class="lleno" data-a="guardarej">Guardar ejercicio</button></footer>`
   :capa==='laminas'?cab('Dibujos por grupos')+`<div class="int">${htmlLaminas()}</div>`
   :capa==='lamina'?cab(esc(lam.t))+`<div class="int">${htmlLamina()}</div><footer><button class="suave" data-a="${lam.r?'otralam':'laminas'}">${lam.r?'Usar otra imagen':'Volver a los grupos'}</button>${lam.r?'<button class="lleno" data-a="guardalam">Guardar dibujos</button>':''}</footer>`
   :cab('Ajustes')+`<div class="int"><div class="gr">Dibujos<p>Pide varios dibujos en una sola imagen y la app los reparte entre los ejercicios.</p><div class="fila"><button class="lleno" data-a="laminas">Hacer dibujos por grupos</button></div></div><label>Consejos al final de la hoja<textarea class="campo" data-f="consejos" rows="8">${esc(E.consejos)}</textarea></label>
-    <div class="gr">Copia de seguridad<p>Los ejercicios, los dibujos y las plantillas se guardan en este navegador. La copia sirve para llevarlos a otro ordenador.</p><div class="fila"><button class="lleno" data-a="copia">Guardar copia</button><button class="suave" data-a="traer">Recuperar copia</button></div></div>
+    <div class="gr">Copia de seguridad<p>${bib?'Los ejercicios, los dibujos y las plantillas se guardan en la aplicación y salen en todos los ordenadores. La copia sirve para tenerlos también en un archivo.':'Los ejercicios, los dibujos y las plantillas se guardan en este navegador. La copia sirve para llevarlos a otro ordenador.'}</p><div class="fila"><button class="lleno" data-a="copia">Guardar copia</button><button class="suave" data-a="traer">Recuperar copia</button></div></div>${bib?htmlTraer():''}
     <div class="gr">Mis etiquetas${Object.entries(E.mias).map(([k,v])=>`<div class="linea"><span>${esc(k)} (${v.length})</span><button class="suave" data-bt="${esc(k)}">Borrar</button></div>`).join('')||'<p>No hay ninguna. Se ponen al editar un ejercicio o en los tres puntos de la hoja.</p>'}</div>
     ${E.sinSerie.length?`<div class="gr">Plantillas de serie borradas${E.sinSerie.map(k=>`<div class="linea"><span>${esc(k)}</span><button class="suave" data-vs="${esc(k)}">Recuperar</button></div>`).join('')}</div>`:''}
     <div class="gr">Ejercicios eliminados${E.retirados.filter(i=>T.has(i)).map(i=>`<div class="linea"><span>${esc(T.get(i).n)}</span><button class="suave" data-vuelve="${esc(i)}">Recuperar</button></div>`).join('')||'<p>No hay ninguno.</p>'}</div></div>`);
@@ -1103,7 +1107,7 @@ function guardarEjercicio(){
   // Si solo cambian las etiquetas propias o el dibujo, el ejercicio de serie se queda como está
   if(!antes||JSON.stringify(limpio)!==JSON.stringify(antes))E.propios[id]=limpio;
   for(const k of new Set([...Object.keys(E.mias),...x])){const v=(E.mias[k]||[]).filter(i=>i!==id);if(x.includes(k))v.push(id);if(v.length)E.mias[k]=v;else delete E.mias[k]}
-  let bien=true;if(img!==dibujo(id)){I[id]=img;bien=guardarImg()}
+  let bien=true;if(img!==dibujo(id)){I={...I,[id]:img};bien=guardarImg()}
   if(nuevo)$('buscar').value='';
   cerrarCapa(true);pintarBiblio();pintar();
   $('fichas').querySelector(`[data-ed="${CSS.escape(id)}"]`)?.focus();
@@ -1131,12 +1135,15 @@ function abrirDesdeFicha(m){
   E.hoja=d.hoja.filter(x=>T.has(x.id));E.veces=['1','2','3'].includes(String(h?.veces))?String(h.veces):'1';E.dias=h?.dias in VECES?h.dias:INICIAL.dias;E.hombre=h?.hombre===true||m.hombre===true;E.titulo=String(m.titulo||'');
   if(h){E.registro=h.registro===true;E.caminar=['','3','5','7'].includes(h.actividad)?h.actividad:'5'}
   nombre='';obs=String(h?.observaciones||'');sel=null;menu=capa='';if(h&&!faltan.length)fi.firma=firmaFicha();
-  $('capa').hidden=true;$('ficha').innerHTML='';pintarBiblio();pintar();if(faltan.length)avisar('No está en este ordenador: '+faltan.join(', '));
+  $('capa').hidden=true;$('ficha').innerHTML='';pintarBiblio();pintar();if(faltan.length)avisar((bib?'No está en la biblioteca: ':'No está en este ordenador: ')+faltan.join(', '));
 }
 function pintarFicha(){
   const F=$('ficha');F.hidden=!FICHA;if(!FICHA)return;
-  if(!fi){F.innerHTML=`<span>${sinFicha?'<b class="mal">Sin conexión con la ficha. Esta hoja no se guardará en ella.</b>':'Conectando con la ficha…'}</span>`;return}
-  if(!$('fm'))F.innerHTML=`<div id="fe"></div><input class="campo" id="fm" maxlength="300" autocomplete="off" placeholder="Qué cambia y por qué (opcional, no se imprime)" aria-label="Qué cambia y por qué, opcional, no se imprime">`;
+  const quieto=!fi&&!sinFicha||!!bib?.volver;
+  for(const x of app.querySelectorAll('.top,.biblio,#barra,#mesa,#dock,#menu,#capa'))x.inert=quieto;
+  if(!fi){F.innerHTML=`<div id="fe"><span role="status">${sinFicha?'<b class="mal">Sin conexión con la ficha. Esta hoja no se guardará en ella.</b>':'Cargando la biblioteca…'}</span><button class="suave" data-a="fvolver">Volver a la ficha</button></div>`;return}
+  if(!$('fm'))F.innerHTML=`<div id="fe"></div><div id="fb"></div><input class="campo" id="fm" maxlength="300" autocomplete="off" placeholder="Qué cambia y por qué (opcional, no se imprime)" aria-label="Qué cambia y por qué, opcional, no se imprime">`;
+  $('fe').inert=$('fm').inert=quieto;const hb=htmlBib();if($('fb').h!==hb)$('fb').innerHTML=$('fb').h=hb;
   const p=pendienteFicha();if(!p&&!fi.enviando)fi.salir=false;
   const t=fi.enviando?'Guardando en la ficha…':fi.estado==='mal'?`<b class="mal">No se ha guardado. ${esc(fi.error)}</b>`:fi.salir?'<b class="mal">Esta hoja no está guardada.</b>':fi.estado==='bien'&&!p?'<b>Guardada en la ficha</b>':(fi.fecha?`Partes de la hoja del ${esc(fi.fecha)}. `:'')+(p||!E.hoja.length?'Se guarda en la ficha al imprimir.':'Sin cambios.');
   $('fe').innerHTML=`<span role="status">${t}</span>${fi.salir?'<button class="suave" data-a="fsalir">Salir sin guardar</button><button class="lleno" data-a="fgyv">Guardar y volver</button>':`<button class="suave" data-a="fguardar"${p&&!fi.enviando?'':' disabled'}>${fi.estado==='mal'?'Reintentar':'Guardar'}</button><button class="suave" data-a="fvolver">Volver a la ficha</button>`}`;
@@ -1149,12 +1156,12 @@ function guardarEnFicha(){
 }
 // Se cuentan 30 segundos de página en marcha: con el cuadro de imprimir abierto se para todo, y ese tiempo no cuenta
 function esperarFicha(){
-  clearInterval(fi.reloj);let n=0;
-  fi.reloj=setInterval(()=>{if(++n>=30)finEnvio('La ficha no responde.')},1000);
+  clearInterval(fi.reloj);fi.reloj=enMarcha(()=>finEnvio('La ficha no responde.'));
 }
+function enMarcha(f){let n=0;const r=setInterval(()=>{if(++n>=30){clearInterval(r);f()}},1000);return r}
 function finEnvio(error){
   clearInterval(fi.reloj);fi.enviando='';fi.estado=error===undefined?'bien':'mal';fi.error=error||'';
-  const irse=fi.irse;fi.irse=false;conFoco(pintarFicha);if(irse&&fi.estado==='bien')cerrarFicha();
+  const irse=fi.irse;fi.irse=false;conFoco(pintarFicha);if(irse&&fi.estado==='bien')salirFicha();
 }
 // Las respuestas llegan en el orden de los envíos. Una que llega tarde también vale: si se guardó, se dice
 function respuestaFicha(m){
@@ -1163,21 +1170,130 @@ function respuestaFicha(m){
   if(fi.enviando&&fi.envios.length&&!(ok&&f===fi.enviando))return;
   if(ok||f!==fi.firma)finEnvio(ok?undefined:String(m.error||''));
 }
+
+// BIBLIOTECA COMÚN: con la ficha abierta, los ejercicios propios, los dibujos y las plantillas viven en la aplicación.
+// bib = null si no ha llegado (aplicación antigua, sin conexión o generador suelto): entonces todo se guarda en el navegador.
+const CAMPOS=['propios','retirados','plantillas','sinSerie','favs','mias','consejos'],SUYOS=['grande','dibujos','recientes'],MAXIMG=300000;
+const CLAVE_VISTO='hojasEjerciciosComun1';
+const paraTodos=()=>bib?' para todos':'';
+const datosBib=()=>JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,E[k]])));
+function cargarBib(m){
+  if(fi||bib)return;
+  const d=m.ok===true&&sanear({...INICIAL,...Object.fromEntries(Object.entries(m.datos||{}).filter(([k,v])=>CAMPOS.includes(k)&&v!=null))});
+  bibFallo=!d;if(!d)return;
+  for(const k of CAMPOS)E[k]=structuredClone(d[k]);
+  I=sanearImg(m.dibujos);filt.x=[];$('aviso').hidden=true;
+  bib={n:0,datos:datosBib(),imgs:{...I},vJ:datosBib(),vI:I,envio:null,suyo:Object.fromEntries(SUYOS.map(k=>[k,JSON.stringify(E[k])]))};
+  try{bib.visto=!!localStorage.getItem(CLAVE_VISTO)}catch{}
+  bib.falta=faltaBib();
+}
+// Lo único que se sigue escribiendo en el navegador, y solo si cambia
+function guardarSuyo(){
+  const k=SUYOS.filter(k=>JSON.stringify(E[k])!==bib.suyo[k]);if(!k.length)return;
+  try{
+    let d=null;try{d=JSON.parse(localStorage.getItem(CLAVE))}catch{}
+    if(!sanear(d))d={...INICIAL};
+    for(const x of k){d[x]=E[x];bib.suyo[x]=JSON.stringify(E[x])}
+    localStorage.setItem(CLAVE,JSON.stringify(d));
+  }catch{}
+}
+// Qué falta por guardar: se compara con lo último que la aplicación ha confirmado
+function imgsBib(){const c={};for(const k of new Set([...Object.keys(I),...Object.keys(bib.imgs)]))if(I[k]!==bib.imgs[k])c[k]=I[k]??null;return c}
+const pendienteBib=()=>!!bib.enviando||datosBib()!==bib.datos||Object.keys(imgsBib()).length>0;
+function vigilarBib(){
+  const j=datosBib();if(j===bib.vJ&&I===bib.vI)return;
+  bib.vJ=j;bib.vI=I;programarBib();
+}
+function programarBib(){clearTimeout(bib.espera);if(!bib.enviando&&pendienteBib())bib.espera=setTimeout(enviarBib,1500)}
+async function enviarBib(){
+  clearTimeout(bib.espera);if(bib.enviando)return;
+  bib.enviando=true;bib.mal=false;bib.envio=null;conFoco(pintarFicha);
+  for(const [k,v] of Object.entries(imgsBib()))if(v&&v.length>MAXIMG){const r=await reducirImg(v);if(I[k]===v)I={...I,[k]:r}}
+  bib.envio={datos:datosBib(),dibujos:imgsBib()};bib.n++;
+  bib.reloj=enMarcha(()=>finBib('La ficha no responde.'));
+  decir({tipo:'ejercicios:guardarBiblioteca',n:bib.n,datos:JSON.parse(bib.envio.datos),dibujos:bib.envio.dibujos});
+}
+function respuestaBib(m){
+  if(!bib?.envio||m.n!==bib.n)return;
+  if(m.ok===true)finBib();else{finBib(String(m.error||''));bib.envio=null}
+}
+function finBib(error){
+  clearInterval(bib.reloj);const v=bib.envio,ida=bib.volver;bib.enviando=bib.volver=bib.salida=false;bib.mal=error!==undefined;
+  if(!bib.mal){
+    bib.envio=null;bib.datos=v.datos;for(const [k,x] of Object.entries(v.dibujos))if(x===null)delete bib.imgs[k];else bib.imgs[k]=x;
+    if(bib.sumado){bib.sumado=false;vistoBib()}
+    if(!pendienteBib()){if(ida)return cerrarFicha()}
+    else if(ida){bib.volver=true;enviarBib()}else programarBib();
+  }else{
+    // No se sabe si ha llegado a guardarse: va otra vez entero, aunque mientras se haya deshecho
+    bib.error=error;bib.salida=ida;bib.datos=null;for(const k of Object.keys(v.dibujos))bib.imgs[k]=false;
+    if(estrecha.matches&&!verHoja)avisar('La biblioteca no se ha guardado. '+error,()=>ACC.fbotra(),'Reintentar');
+  }
+  conFoco(pintarFicha);
+}
+function salirFicha(){if(bib&&pendienteBib()){bib.volver=true;enviarBib();conFoco(pintarFicha)}else cerrarFicha()}
+// Un dibujo que pasa del límite baja de calidad y, si no basta, de tamaño
+async function reducirImg(d){
+  try{
+    const b=await createImageBitmap(await (await fetch(url(d))).blob());
+    for(let e=Math.min(1,1000/b.width,1000/b.height);e>.2;e*=.75){
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*e));c.height=Math.max(1,Math.round(b.height*e));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+      for(const q of [.86,.7,.55]){const r=c.toDataURL('image/webp',q);if(r.length<=MAXIMG)return r}
+    }
+  }catch{}
+  return d;
+}
+// Lo que este navegador tenía de antes y no está en la biblioteca común. Lo eliminado aquí no cuenta
+function faltaBib(){
+  let e=null,im={};try{e=sanear(JSON.parse(localStorage.getItem(CLAVE)))}catch{}try{im=sanearImg(JSON.parse(localStorage.getItem(CLAVE_IMG)))}catch{}
+  const r={propios:{},dibujos:{},plantillas:[],mias:{},favs:[]},T=todos();e=e||INICIAL;
+  for(const [k,x] of Object.entries(e.propios))if(!(k in E.propios)&&!e.retirados.includes(k))r.propios[k]=x;
+  const hay=k=>T.has(k)||k in r.propios;
+  for(const [k,v] of Object.entries(im))if(v&&!(k in I)&&hay(k)&&!e.retirados.includes(k))r.dibujos[k]=v;
+  r.plantillas=e.plantillas.filter(p=>!E.plantillas.some(q=>llano(q.nombre)===llano(p.nombre)));
+  for(const [k,v] of Object.entries(e.mias)){const c=mismaEtiqueta(k),n=v.filter(i=>hay(i)&&!E.mias[c]?.includes(i));if(n.length)r.mias[c]=[...(r.mias[c]||[]),...n]}
+  r.favs=e.favs.filter(k=>hay(k)&&!E.favs.includes(k));
+  const c=[[Object.keys(r.propios),'ejercicio','ejercicios'],[Object.keys(r.dibujos),'dibujo','dibujos'],[r.plantillas,'plantilla','plantillas'],[Object.keys(r.mias),'etiqueta','etiquetas'],[r.favs,'favorito','favoritos']].filter(x=>x[0].length).map(([v,a,b])=>v.length+' '+(v.length===1?a:b));
+  r.txt=c.length?`En este navegador hay ${c.length>1?c.slice(0,-1).join(', ')+' y '+c.at(-1):c[0]} que no ${c.length===1&&c[0].startsWith('1 ')?'está':'están'} en la biblioteca común.`:'';
+  return r;
+}
+function sumarBib(){
+  const f=faltaBib();if(!f.txt)return;bib.sumado=true;
+  conDeshacer('Añadido a la biblioteca común',()=>{
+    I={...f.dibujos,...I};E.propios={...f.propios,...E.propios};E.plantillas=[...E.plantillas,...f.plantillas];E.favs=[...E.favs,...f.favs];
+    for(const [k,v] of Object.entries(f.mias))E.mias[k]=lista([...(E.mias[k]||[]),...v]);
+  });
+  bib.falta=faltaBib();pintarBiblio();pintarFicha();if(capa==='ajustes'){pintarCapa();$('capaT').focus()}
+}
+function vistoBib(){bib.visto=true;try{localStorage.setItem(CLAVE_VISTO,'1')}catch{}}
+const htmlTraer=()=>{const t=faltaBib().txt;return `<div class="gr">Lo que hay en este navegador<p>${t||'Todo está ya en la biblioteca común.'}</p>${t?'<div class="fila"><button class="suave" data-a="fbsumar">Añadirlos</button></div>':''}</div>`};
+function htmlBib(){
+  if(bibFallo)return '<span role="status"><b class="mal">No se ha podido cargar la biblioteca común. Lo que cambies ahora se queda solo en este navegador.</b></span>';
+  if(!bib)return '';
+  if(bib.volver)return '<span role="status">Guardando la biblioteca antes de volver…</span>';
+  if(bib.mal)return `<span role="status"><b class="mal">La biblioteca no se ha guardado. ${esc(bib.error)}</b></span><button class="suave" data-a="fbotra">Reintentar</button>${bib.salida?'<button class="suave" data-a="copia">Guardar copia</button><button class="suave" data-a="fbsalir">Salir sin guardar</button>':''}`;
+  if(bib.falta.txt&&!bib.visto&&!bib.sumado)return `<span role="status">${bib.falta.txt}</span><button class="suave" data-a="fbsumar">Añadirlos</button><button class="suave" data-a="fbno">Ahora no</button>`;
+  return '';
+}
 if(FICHA){
   addEventListener('message',ev=>{
     if(ev.source!==parent||ev.origin!==location.origin||!ev.data||ev.data.v!==1)return;
-    if(ev.data.tipo==='ejercicios:abrir'){clearTimeout(relojFicha);abrirDesdeFicha(ev.data)}
+    if(ev.data.tipo==='ejercicios:biblioteca')cargarBib(ev.data);
+    else if(ev.data.tipo==='ejercicios:bibliotecaGuardada')respuestaBib(ev.data);
+    else if(ev.data.tipo==='ejercicios:abrir'){clearTimeout(relojFicha);abrirDesdeFicha(ev.data)}
     else if(ev.data.tipo==='ejercicios:guardado')respuestaFicha(ev.data);
   });
-  relojFicha=setTimeout(()=>{sinFicha=true;pintarFicha()},10000);
+  relojFicha=setTimeout(()=>{sinFicha=true;pintarFicha()},30000);
 }
 
 // ACCIONES
 const ACC={
-  fguardar:()=>guardarEnFicha(true), fvolver(){if(fi&&pendienteFicha()){fi.salir=true;pintarFicha()}else cerrarFicha()}, fsalir:()=>cerrarFicha(), fgyv(){fi.irse=true;guardarEnFicha(true)},
+  fbotra(){if(bib.salida)bib.volver=true;enviarBib()}, fbsalir:()=>cerrarFicha(), fbsumar:sumarBib, fbno(){vistoBib();conFoco(pintarFicha)},
+  fguardar:()=>guardarEnFicha(true), fvolver(){if(fi&&pendienteFicha()){fi.salir=true;pintarFicha()}else salirFicha()}, fsalir:()=>salirFicha(), fgyv(){fi.irse=true;guardarEnFicha(true)},
   ajustes:()=>capa==='ajustes'?cerrarCapa():abrirCapa('ajustes'), fuera:()=>cerrarCapa(), crear:()=>abrirEditor(''),
   dibujo:()=>$('fImagen').click(), sindibujo(){ed.img='';pintarCapa()}, guardarej:guardarEjercicio,
-  retirar(){const id=ed.id;cerrarCapa(true);conDeshacer('Ejercicio eliminado',()=>{E.retirados.push(id);E.hoja=E.hoja.filter(x=>x.id!==id)});pintarFichas()},
+  retirar(){const id=ed.id;cerrarCapa(true);conDeshacer('Ejercicio eliminado'+paraTodos(),()=>{E.retirados.push(id);E.hoja=E.hoja.filter(x=>x.id!==id)});pintarFichas()},
   copia(){
     const {hoja,recientes,hombre,titulo,...copia}=E,a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify({...copia,imagenes:I},null,1)],{type:'application/json'}));a.download='copia-hojas-ejercicios.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -1211,7 +1327,7 @@ app.addEventListener('click',ev=>{
   else if(d.cam)cambiar(d.cam);
   else if(d.rec){const p=E.recientes[d.rec];verHoja=estrecha.matches;conDeshacer('Hoja abierta: '+cuandoFue(p.f),()=>{E.hoja=structuredClone(p.hoja);E.veces=p.veces;E.dias=p.dias;E.hombre=p.hombre;E.titulo='';nombre=obs=''});$('mesa').scrollTop=0}
   else if(d.br)conDeshacer('Hoja borrada de recientes',()=>E.recientes.splice(d.br,1));
-  else if(d.bt){conDeshacer('Etiqueta borrada: '+d.bt,()=>{delete E.mias[d.bt]});pintarBiblio();pintarCapa();$('capaT').focus()}
+  else if(d.bt){conDeshacer('Etiqueta borrada'+paraTodos()+': '+d.bt,()=>{delete E.mias[d.bt]});pintarBiblio();pintarCapa();$('capaT').focus()}
   else if(d.fv){ed.v=+d.fv;pintarCapa()}
   else if(d.fo||d.fm||d.fx){const v=ed[d.fo?'o':d.fm?'m':'x'],k=d.fo||d.fm||d.fx,i=v.indexOf(k);i>=0?v.splice(i,1):v.push(k);pintarCapa()}
   else if(d.e)alternar(d.e);
@@ -1220,9 +1336,9 @@ app.addEventListener('click',ev=>{
   else if(d.uno)copiarTexto(textoDibujo([d.uno]));
   else if(d.pl){const p=E.plantillas[d.pl];cargarPlantilla(p,p.hoja)}
   else if(d.ps){const p=SERIE.find(x=>x.nombre===d.ps);cargarPlantilla(p,hojaSerie(p))}
-  else if(d.bs)conDeshacer('Plantilla borrada',()=>E.sinSerie.push(d.bs));
+  else if(d.bs)conDeshacer('Plantilla borrada'+paraTodos(),()=>E.sinSerie.push(d.bs));
   else if(d.vs){E.sinSerie=E.sinSerie.filter(x=>x!==d.vs);guardar();pintarCapa();$('capaT').focus();pintarFichas();avisar('Plantilla recuperada')}
-  else if(d.bp)conDeshacer('Plantilla borrada',()=>E.plantillas.splice(d.bp,1));
+  else if(d.bp)conDeshacer('Plantilla borrada'+paraTodos(),()=>E.plantillas.splice(d.bp,1));
   else if('s' in d){sel=sel===+d.s?null:+d.s;pintar();$('papel').querySelector('.sel')?.scrollIntoView({block:'nearest'})}
   else if(d.k){
     const x=enEditor?ed:E.hoja[sel];x[d.k]=ajusta(d.k,x[d.k]+LIM[d.k][3]*d.d);
@@ -1288,10 +1404,10 @@ $('fCopia').onchange=async()=>{
   const f=$('fCopia').files[0];$('fCopia').value='';if(!f)return;
   let d=null,im={};try{const j=JSON.parse(await f.text());d=sanear(j);im=sanearImg(j.imagenes)}catch{}
   if(!d)return avisar('Ese archivo no es una copia de esta herramienta. Elige copia-hojas-ejercicios.json.');
-  I={...I,...im};delete d.imagenes;conDeshacer('Copia recuperada',()=>E={...d,hoja:E.hoja,recientes:E.recientes,hombre:E.hombre,titulo:E.titulo});guardarImg();pintarBiblio();if(capa==='ajustes')pintarCapa();
+  delete d.imagenes;conDeshacer('Copia recuperada'+paraTodos(),()=>{I={...I,...im};E={...d,hoja:E.hoja,recientes:E.recientes,hombre:E.hombre,titulo:E.titulo}});guardarImg();pintarBiblio();if(capa==='ajustes')pintarCapa();
 };
 new ResizeObserver(escalar).observe($('mesa'));
-pintarBiblio();pintar();if(FICHA)decir({tipo:'ejercicios:listo'});
+pintarBiblio();pintar();if(FICHA)decir({tipo:'ejercicios:listo',biblioteca:true});
 document.fonts.ready.then(pintarHoja); // las páginas se miden con la letra ya cargada
 }
 </script>

@@ -357,6 +357,141 @@
 </div>
 </template>
 <script>
+/* biblioteca:inicio (comprobar/ejercicios.mjs prueba este bloque suelto) */
+/**
+ * Biblioteca común del generador de ejercicios (sección 16 de CONTEXTO.md). El generador la recibe entera y la devuelve
+ * entera; aquí se compara con lo último confirmado por el servidor y se envía solo lo que cambia, elemento a elemento.
+ *   cargar()   → Promise { datos (null = vacía), dibujos }
+ *   guardar(m) → Promise; m = mensaje ejercicios:guardarBiblioteca { datos, dibujos: solo los cambiados, null = quitado }
+ */
+window.BibliotecaEjercicios = (function () {
+  var CACHE = 'ejercicios-biblioteca', LOTE_LETRAS = 2500000, LOTE_CAMBIOS = 150, MAX_DATOS = 400000;
+  var base = new Map();        // 'tipo|clave' → contenido confirmado, en forma comparable
+  var dudosos = new Set();     // iban en un envío fallido: no se sabe si llegaron, así que van otra vez aunque parezcan iguales
+  var dibujos = null;          // { id: [huella, imagen] }: copia en este aparato, para no bajarlos cada vez
+  var cola = Promise.resolve();   // un envío detrás de otro, también si se cierra el generador a medias
+
+  // El generador puede devolver lo mismo con los campos en otro orden o con los vacíos rellenados: eso no es un cambio.
+  function comparable(v) {
+    if (Array.isArray(v)) return v.map(comparable);
+    if (!v || typeof v !== 'object') return v;
+    var o = {};
+    Object.keys(v).sort().forEach(function (k) {
+      var x = comparable(v[k]);
+      if (x === '' || x === null || x === 0 || x === false || (Array.isArray(x) && !x.length)) return;
+      o[k] = x;
+    });
+    return o;
+  }
+  function lista(a) { return Array.isArray(a) ? a : []; }
+  /** Los elementos sueltos de unos datos del generador: Map 'tipo|clave' → { t, k, d (texto que se guarda), c (comparable) } */
+  function elementos(datos) {
+    var m = new Map();
+    function pon(t, k, v, c) { k = String(k); if (!m.has(t + '|' + k)) m.set(t + '|' + k, { t: t, k: k, d: JSON.stringify(v), c: JSON.stringify(c === undefined ? comparable(v) : c) }); }
+    Object.keys(datos.propios || {}).forEach(function (k) { pon('ejercicio', k, datos.propios[k]); });
+    lista(datos.plantillas).slice().reverse().forEach(function (p) { pon('plantilla', p.nombre, p); });   // la más nueva, la última fila
+    Object.keys(datos.mias || {}).forEach(function (k) { var v = lista(datos.mias[k]); pon('etiqueta', k, v, v.slice().sort()); });
+    lista(datos.retirados).forEach(function (k) { pon('retirado', k, 1); });
+    lista(datos.favs).forEach(function (k) { pon('favorito', k, 1); });
+    lista(datos.sinSerie).forEach(function (k) { pon('serie', k, 1); });
+    if (typeof datos.consejos === 'string') pon('consejos', '', datos.consejos);
+    return m;
+  }
+  function montar(filas) {
+    var d = { propios: {}, retirados: [], plantillas: [], sinSerie: [], favs: [], mias: {} };
+    filas.forEach(function (f) {
+      var t = f[0], k = f[1], v;
+      try { v = JSON.parse(f[2]); } catch (e) { return; }   // fila estropeada a mano: se salta
+      if (t === 'ejercicio') d.propios[k] = v;
+      else if (t === 'plantilla') d.plantillas.unshift(v);
+      else if (t === 'etiqueta') d.mias[k] = v;
+      else if (t === 'retirado') d.retirados.push(k);
+      else if (t === 'favorito') d.favs.push(k);
+      else if (t === 'serie') d.sinSerie.push(k);
+      else if (t === 'consejos') d.consejos = v;
+    });
+    return d;
+  }
+
+  function leerCopia() {
+    if (dibujos) return Promise.resolve();
+    return Promise.resolve().then(function () { return caches.open(CACHE); }).then(function (c) { return c.match('dibujos'); })
+      .then(function (r) { return r ? r.json() : {}; }).then(function (d) { dibujos = d || {}; }, function () { dibujos = {}; });
+  }
+  function guardarCopia() {
+    return Promise.resolve().then(function () { return caches.open(CACHE); })
+      .then(function (c) { return c.put('dibujos', new Response(JSON.stringify(dibujos))); }).catch(function () { /* sin sitio: se bajarán otra vez */ });
+  }
+  function pedir(cambio) {
+    var tiene = {};
+    Object.keys(dibujos).forEach(function (k) { tiene[k] = dibujos[k][0]; });
+    return llamar('obtenerBibliotecaEjerciciosWeb', [tiene]).then(function (r) {
+      var nuevos = Object.keys(r.dibujos);
+      nuevos.forEach(function (k) { dibujos[k] = [r.huellas[k], r.dibujos[k]]; });
+      Object.keys(dibujos).forEach(function (k) { if (!(k in r.huellas)) { delete dibujos[k]; cambio = true; } });
+      cambio = cambio || nuevos.length > 0;
+      if (r.faltan && nuevos.length) return pedir(cambio);
+      if (cambio) guardarCopia();
+      return r;
+    });
+  }
+  function cargar() {
+    var p = cola.then(leerCopia).then(function () { return pedir(false); }).then(function (r) {
+      var imgs = {}, ids = Object.keys(r.huellas), datos = montar(r.elementos);
+      base = new Map(); dudosos = new Set();
+      elementos(datos).forEach(function (x, id) { base.set(id, x.c); });
+      ids.forEach(function (k) { imgs[k] = dibujos[k][1]; base.set('dibujo|' + k, imgs[k]); });
+      return { datos: r.elementos.length || ids.length ? datos : null, dibujos: imgs };
+    });
+    cola = p.catch(function () { /* lo cuenta quien la pidió */ });
+    return p;
+  }
+
+  function cambiosDe(m) {
+    var nuevo = elementos(m.datos || {}), cambios = [], vistos = new Set();
+    nuevo.forEach(function (x, id) { if (base.get(id) !== x.c || dudosos.has(id)) cambios.push({ t: x.t, k: x.k, d: x.d, id: id, c: x.c }); });
+    base.forEach(function (c, id) { vistos.add(id); });
+    dudosos.forEach(function (id) { vistos.add(id); });
+    vistos.forEach(function (id) {
+      var i = id.indexOf('|'), t = id.slice(0, i);
+      if (t !== 'dibujo' && !nuevo.has(id)) cambios.push({ t: t, k: id.slice(i + 1), d: null, id: id });
+    });
+    Object.keys(m.dibujos || {}).forEach(function (k) {
+      var id = 'dibujo|' + k, v = m.dibujos[k];
+      if (dudosos.has(id) || (v === null ? base.has(id) : base.get(id) !== v)) cambios.push({ t: 'dibujo', k: k, d: v, id: id, c: v });
+    });
+    return cambios;
+  }
+  function enviar(m) {
+    if (JSON.stringify(m.datos || {}).length > MAX_DATOS) return Promise.reject(new Error('Hay demasiados ejercicios y plantillas para guardarlos.'));
+    var cambios = cambiosDe(m), lotes = [], letras = Infinity;
+    cambios.forEach(function (c) {
+      var n = c.d ? c.d.length : 0;
+      if (letras + n > LOTE_LETRAS || lotes[lotes.length - 1].length >= LOTE_CAMBIOS) { lotes.push([]); letras = 0; }
+      lotes[lotes.length - 1].push(c); letras += n;
+    });
+    return lotes.reduce(function (antes, lote) {
+      return antes.then(function () {
+        return llamar('guardarBibliotecaEjerciciosWeb', [lote.map(function (c) { return { t: c.t, k: c.k, d: c.d }; })]);
+      }).then(function (r) {
+        lote.forEach(function (c) {
+          dudosos.delete(c.id);
+          if (c.d === null) base.delete(c.id); else base.set(c.id, c.c);
+          if (c.t !== 'dibujo' || !dibujos) return;
+          if (c.d === null) delete dibujos[c.k]; else dibujos[c.k] = [r.huellas[c.k], c.d];
+        });
+      }, function (e) { lote.forEach(function (c) { dudosos.add(c.id); }); throw e; });
+    }, Promise.resolve()).then(function () { if (cambios.some(function (c) { return c.t === 'dibujo'; })) guardarCopia(); });
+  }
+  function guardar(m) {
+    var p = cola.then(function () { return enviar(m); });
+    cola = p.catch(function () { /* lo cuenta quien la pidió */ });
+    return p;
+  }
+  return { cargar: cargar, guardar: guardar };
+})();
+/* biblioteca:fin */
+
 window.PanelHC = {
   _activo: null,
   /**
@@ -829,7 +964,7 @@ window.PanelHC = {
   // Solo se puede abrir en la app instalada (se publica con ella); en la web se ve el historial y se puede borrar.
   var EJ_PLEGADO = 'hcEjerciciosPlegado', EJ_VISTAS = 3;
   var ejHojas = null, ejDe = '', ejTurno = 0, ejAbierta = '', ejTodas = false;   // hojas del usuario ejDe; ejTurno descarta respuestas atrasadas
-  var ejMarco = null, ejPedido = null, ejReloj = null, ejDeshacer = null;
+  var ejMarco = null, ejPedido = null, ejReloj = null, ejDeshacer = null, EJ_ESPERA_BIBLIOTECA = 25000;   // el generador espera 30 s
   function ejPlegar(si, recordar) {
     var t = si ? 'Desplegar ejercicios en casa' : 'Plegar ejercicios en casa', b = $('ejerPlegar');
     $('ejerCuerpo').hidden = si;
@@ -914,6 +1049,12 @@ window.PanelHC = {
     volcarPendiente();
     ejPedido = { idPaciente: D.usuario.idPaciente, abrir: { tipo: 'ejercicios:abrir', hoja: null } };
     if (x) ejPedido.abrir = { tipo: 'ejercicios:abrir', hoja: x.hoja, idHoja: x.id, fecha: x.fecha.slice(0, 10), titulo: x.titulo, hombre: x.hoja.hombre === true };
+    // La biblioteca común se pide a la vez que se abre el generador. Si falla o tarda demasiado, sigue con la de este navegador.
+    ejPedido.biblioteca = new Promise(function (listo) {
+      BibliotecaEjercicios.cargar().then(function (b) { listo({ tipo: 'ejercicios:biblioteca', ok: true, datos: b.datos, dibujos: b.dibujos }); },
+        function (e) { listo({ tipo: 'ejercicios:biblioteca', ok: false, error: e.message }); });
+      setTimeout(function () { listo({ tipo: 'ejercicios:biblioteca', ok: false, error: 'La aplicación tarda demasiado en contestar.' }); }, EJ_ESPERA_BIBLIOTECA);
+    });
     ejMarco = document.createElement('iframe');
     ejMarco.className = 'hc-ejer-marco'; ejMarco.title = 'Generador de hojas de ejercicios';
     ejMarco.src = 'generador-ejercicios.html?ficha=1';
@@ -931,7 +1072,15 @@ window.PanelHC = {
     if (!ejMarco || ev.source !== ejMarco.contentWindow || ev.origin !== location.origin || !ev.data || ev.data.v !== 1) return;
     var m = ev.data, w = ejMarco.contentWindow, id = ejPedido.idPaciente;
     var decir = function (o) { o.v = 1; if (ejMarco && ejMarco.contentWindow === w) w.postMessage(o, location.origin); };
-    if (m.tipo === 'ejercicios:listo') { clearTimeout(ejReloj); decir(ejPedido.abrir); }
+    if (m.tipo === 'ejercicios:listo') {
+      clearTimeout(ejReloj);
+      var abrir = ejPedido.abrir;
+      if (m.biblioteca) ejPedido.biblioteca.then(function (b) { decir(b); decir(abrir); });   // la biblioteca, siempre antes que la hoja
+      else decir(abrir);
+    } else if (m.tipo === 'ejercicios:guardarBiblioteca') {
+      BibliotecaEjercicios.guardar(m).then(function () { decir({ tipo: 'ejercicios:bibliotecaGuardada', n: m.n, ok: true }); },
+        function (e) { decir({ tipo: 'ejercicios:bibliotecaGuardada', n: m.n, ok: false, error: e.message }); });
+    }
     else if (m.tipo === 'ejercicios:cerrar') ejCerrar();
     else if (m.tipo === 'ejercicios:guardar') {
       llamar('guardarEjerciciosWeb', [id, { id: m.id, anterior: m.anterior, titulo: m.titulo, motivo: m.motivo, resumen: m.resumen, hoja: m.hoja }]).then(function () {

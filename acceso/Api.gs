@@ -73,6 +73,8 @@ function accesoAcciones_() {
     guardarEjerciciosWeb:   { fn: guardarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: (a, r) => (r.corregida ? 'corregida: ' : 'nueva: ') + r.id },
     eliminarEjerciciosWeb:  { fn: eliminarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: (a, r) => JSON.stringify(r.copia) },
     restaurarEjerciciosWeb: { fn: restaurarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: a => a[1] && a[1].id },
+    obtenerBibliotecaEjerciciosWeb: { fn: obtenerBibliotecaEjerciciosWeb_, rol: 'usuario' },   // biblioteca común del generador (historia/Ejercicios_Biblioteca.gs)
+    guardarBibliotecaEjerciciosWeb: { fn: guardarBibliotecaEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: () => 'Biblioteca de ejercicios', detalle: (a, r) => r.detalle },
 
     // Agenda (las citas van por su ID; se anotan las borradas, con su copia para recuperarlas, y las acciones en bloque)
     obtenerAgendaSemanaWeb:         { fn: obtenerAgendaSemanaWeb_, rol: 'usuario' },
