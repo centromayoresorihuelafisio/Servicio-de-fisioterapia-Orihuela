@@ -192,6 +192,8 @@ Object.keys(archivos).forEach(function (k) {
   fs.mkdirSync(p.dirname(destino), { recursive: true });
   fs.writeFileSync(destino, archivos[k]);
 });
+// Generador de hojas de ejercicios (sección 16): se copia tal cual. No entra en la huella ni en lo que guarda el service worker.
+fs.copyFileSync(p.join(PWA, 'generador-ejercicios.html'), p.join(SALIDA, 'generador-ejercicios.html'));
 fs.writeFileSync(p.join(SALIDA, '.nojekyll'), '');   // GitHub Pages: servir tal cual
 
 console.log(p.relative(RAIZ, SALIDA).split(p.sep).join('/') + '/ listo · versión ' + version + ' · ' +

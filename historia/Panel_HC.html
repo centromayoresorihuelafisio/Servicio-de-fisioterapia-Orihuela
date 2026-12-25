@@ -232,6 +232,18 @@
 }
 @media print{.hc,.hc .hc-scroll{height:auto!important;overflow:visible!important;display:block}.hc .hc-barra{display:none!important}.hc{background:#fff}}
 
+/* ---------- ejercicios en casa (sección 16 de CONTEXTO.md) ---------- */
+.hc .ejer{padding:0;margin-bottom:14px;overflow:clip}
+.hc .ejer-cab{display:flex;align-items:center;gap:11px;padding:12px 14px 12px 16px;cursor:pointer}
+.hc .ejer-cab .btn{height:34px;padding:0 14px;font-size:var(--fs-sm)}
+.hc .ejer-cab .btn.icon{width:34px;padding:0}
+.hc .ejer-plegar .i{transition:transform var(--dur-2) var(--ease)}
+.hc .ejer-plegar[aria-expanded="true"] .i{transform:rotate(180deg)}
+.hc .ejer-cuerpo{border-top:1px solid color-mix(in srgb,var(--md-outline) 55%,transparent)}
+.hc .ejer-vacio{margin:0;padding:12px 16px 14px;font-size:var(--fs-sm);color:var(--md-on-surface-med)}
+.hc-ejer-marco{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--md-bg);z-index:var(--z-modal)}
+@media print{.hc .ejer{display:none!important}}
+
 </style>
 <template id="tplPanelHC">
 <div class="hc">
@@ -291,6 +303,16 @@
     <!-- ================= zona principal ================= -->
     <main>
       <div class="tiles" id="hc-tiles"></div>
+
+      <!-- Solo en la app instalada (el generador se publica con ella) y, hasta terminar la fase 3, solo para el administrador -->
+      <section class="card ejer" id="hc-ejer" data-rol="administrador" hidden>
+        <div class="ejer-cab" id="hc-ejerCab">
+          <span class="ic"><span class="i" aria-hidden="true">home_health</span></span><div class="ht"><h2>Ejercicios en casa</h2><span>Hojas para imprimir</span></div><span class="sp"></span>
+          <button type="button" class="btn tonal" id="hc-ejerNueva"><span class="i" aria-hidden="true">add</span>Nueva hoja</button>
+          <button type="button" class="btn icon ejer-plegar" id="hc-ejerPlegar" aria-controls="hc-ejerCuerpo"><span class="i" aria-hidden="true">expand_more</span></button>
+        </div>
+        <div class="ejer-cuerpo" id="hc-ejerCuerpo"><p class="ejer-vacio">De momento las hojas solo se imprimen. Cuando se guarden en la historia clínica, aparecerán aquí.</p></div>
+      </section>
 
       <div class="notas" id="hc-notas">
         <section class="card nota activa" data-k="historia">
@@ -381,7 +403,7 @@ window.PanelHC = {
     $('avatar').textContent = r.usuario.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase();
     var av = '';
     $('contenido').insertAdjacentHTML('afterbegin', av);
-    pintarMeta(); pintarCampos(); pintarEpisodios(); pintarTiles(); pintarNotas(); pintarAcciones();
+    pintarMeta(); pintarCampos(); pintarEpisodios(); pintarTiles(); pintarNotas(); pintarAcciones(); ejPreparar();
     if (opts.alCargar) { try { opts.alCargar(r); } catch (e) { /* no crítico */ } }
   }
 
@@ -786,6 +808,47 @@ window.PanelHC = {
   }, { passive: true });
   window.addEventListener('beforeprint', function () { var f = $('fechaImpresion'); if (f) f.textContent = fmt(new Date()); });
 
+  /* ---------- ejercicios en casa (sección 16 de CONTEXTO.md) ---------- */
+  // El generador (pwa/generador-ejercicios.html) se abre a pantalla completa en un marco y habla con mensajes; nunca recibe el nombre ni datos clínicos.
+  var EJ_PLEGADO = 'hcEjerciciosPlegado', ejMarco = null, ejReloj = null;
+  function ejPlegar(si, recordar) {
+    var t = si ? 'Desplegar ejercicios en casa' : 'Plegar ejercicios en casa', b = $('ejerPlegar');
+    $('ejerCuerpo').hidden = si;
+    b.setAttribute('aria-expanded', String(!si)); b.title = t; b.setAttribute('aria-label', t);
+    if (recordar) { try { localStorage.setItem(EJ_PLEGADO, si ? '1' : ''); } catch (e) { /* sin almacenamiento */ } }
+  }
+  function ejPreparar() {
+    var si = false;
+    try { si = localStorage.getItem(EJ_PLEGADO) === '1'; } catch (e) { /* sin almacenamiento */ }
+    $('ejer').hidden = !window.PWA;
+    ejPlegar(si, false);
+    $('ejerNueva').onclick = ejAbrir;
+    $('ejerCab').onclick = function (e) { if (!e.target.closest('#hc-ejerNueva')) ejPlegar(!$('ejerCuerpo').hidden, true); };   // toda la cabecera pliega, no solo la flecha
+  }
+  function ejAbrir() {
+    if (ejMarco || !D) return;
+    volcarPendiente();
+    ejMarco = document.createElement('iframe');
+    ejMarco.className = 'hc-ejer-marco'; ejMarco.title = 'Generador de hojas de ejercicios';
+    ejMarco.src = 'generador-ejercicios.html?ficha=1';
+    window.addEventListener('message', ejMensaje);
+    document.body.appendChild(ejMarco); ejMarco.focus();
+    ejReloj = setTimeout(function () { ejCerrar(); aviso('No se pudo abrir el generador de ejercicios. Comprueba internet y vuelve a intentarlo.'); }, 20000);
+  }
+  function ejCerrar() {
+    clearTimeout(ejReloj); window.removeEventListener('message', ejMensaje);
+    if (ejMarco) ejMarco.remove();
+    ejMarco = null;
+    if (root.isConnected && $('ejerNueva')) $('ejerNueva').focus();
+  }
+  function ejMensaje(ev) {
+    if (!ejMarco || ev.source !== ejMarco.contentWindow || ev.origin !== location.origin || !ev.data || ev.data.v !== 1) return;
+    var m = ev.data, decir = function (o) { o.v = 1; ejMarco.contentWindow.postMessage(o, location.origin); };
+    if (m.tipo === 'ejercicios:listo') { clearTimeout(ejReloj); decir({ tipo: 'ejercicios:abrir', hoja: null }); }
+    else if (m.tipo === 'ejercicios:guardar') decir({ tipo: 'ejercicios:guardado', id: m.id, ok: false, error: 'De momento la hoja solo se imprime.' });   // fase 2: guardarla en el servidor
+    else if (m.tipo === 'ejercicios:cerrar') ejCerrar();
+  }
+
   /* ---------- barra: volver / abrir en pestaña / imprimir ---------- */
   function urlPagina() {
     var u = opts.urlPagina || '', sep = u.indexOf('?') === -1 ? '?' : '&';
@@ -930,11 +993,12 @@ window.PanelHC = {
   var ctl = {
     haCambiado: function () { return (errorGuardado && !!(sucio.historia || sucio.tratamiento)) || !!(subHost && sub && sub.haCambiado && sub.haCambiado()); },   // texto que NO llegó a guardarse, o un formulario de la hoja con cambios
     alEscape: function () {
+      if (ejMarco) return true;   // Esc es del generador: no cierra la historia
       if (subHost) { if (sub && sub.alEscape && sub.alEscape()) return true; cerrarHoja(); return true; }   // primero se cierra la hoja
       var w = $('notas'); if (!w || !w.classList.contains('foco')) return false;
       var b = root.querySelector('.nota.activa [data-foco]'); if (b) b.click(); return true;   // primero se sale del modo ampliado
     },
-    cerrar: function () { volcarPendiente(); try { if (subHost && sub && sub.cerrar) sub.cerrar(); } catch (e) { /* no crítico */ } if (window.PanelHC._activo === ctl) window.PanelHC._activo = null; }
+    cerrar: function () { volcarPendiente(); if (ejMarco) ejCerrar(); try { if (subHost && sub && sub.cerrar) sub.cerrar(); } catch (e) { /* no crítico */ } if (window.PanelHC._activo === ctl) window.PanelHC._activo = null; }
   };
   window.PanelHC._activo = ctl;
   return ctl;
