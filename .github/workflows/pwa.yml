@@ -79,7 +79,7 @@ jobs:
           node pwa/build.js
           node comprobar/sintaxis.mjs
           node comprobar/coherencia.mjs
-          for p in nombres copias sin_citas; do
+          for p in nombres copias sin_citas ejercicios; do
             if [ -f "comprobar/$p.mjs" ]; then node "comprobar/$p.mjs"; fi
           done
 

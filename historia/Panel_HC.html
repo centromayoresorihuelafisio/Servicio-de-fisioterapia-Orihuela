@@ -233,7 +233,7 @@
 @media print{.hc,.hc .hc-scroll{height:auto!important;overflow:visible!important;display:block}.hc .hc-barra{display:none!important}.hc{background:#fff}}
 
 /* ---------- ejercicios en casa (sección 16 de CONTEXTO.md) ---------- */
-.hc .ejer{padding:0;margin-bottom:14px;overflow:clip}
+.hc .ejer{padding:0;margin-bottom:14px}
 .hc .ejer-cab{display:flex;align-items:center;gap:11px;padding:12px 14px 12px 16px;cursor:pointer}
 .hc .ejer-cab .btn{height:34px;padding:0 14px;font-size:var(--fs-sm)}
 .hc .ejer-cab .btn.icon{width:34px;padding:0}
@@ -241,6 +241,23 @@
 .hc .ejer-plegar[aria-expanded="true"] .i{transform:rotate(180deg)}
 .hc .ejer-cuerpo{border-top:1px solid color-mix(in srgb,var(--md-outline) 55%,transparent)}
 .hc .ejer-vacio{margin:0;padding:12px 16px 14px;font-size:var(--fs-sm);color:var(--md-on-surface-med)}
+.hc .ejer-hoja+.ejer-hoja{border-top:1px solid color-mix(in srgb,var(--md-outline) 55%,transparent)}
+.hc .ejer-fila{display:grid;grid-template-columns:20px 84px minmax(0,1fr) auto;align-items:center;gap:4px 10px;width:calc(100% - 8px);margin:4px;padding:6px 12px;border:0;border-radius:var(--md-shape-md);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hc .ejer-fila:hover,.hc .ejer-mas:hover{background:var(--md-surface-variant)}
+.hc .ejer-fila .i{color:var(--md-on-surface-low);transition:transform var(--dur-2) var(--ease)}
+.hc .ejer-fila[aria-expanded="true"] .i{transform:rotate(90deg)}
+.hc .ejer-fecha,.hc .ejer-motivo{font-size:var(--fs-sm);color:var(--md-on-surface-med)}
+.hc .ejer-tit{font-weight:600;min-width:0}
+.hc .ejer-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.hc .ejer-motivo{grid-column:3 / -1}
+.hc .ejer-det{padding:2px 16px 14px 140px}
+.hc .ejer-det ul{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:4px}
+.hc .ejer-det li b{font-weight:600}
+.hc .ejer-bot{display:flex;gap:8px}
+.hc .ejer-bot .btn{height:34px;padding:0 14px;font-size:var(--fs-sm)}
+.hc .ejer-bot .btn.borrar{border-color:transparent;color:var(--md-error)}
+.hc .ejer-mas{display:block;width:calc(100% - 8px);margin:4px;padding:8px 12px;border:0;border-radius:var(--md-shape-md);background:transparent;color:var(--md-primary);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+@container hc (max-width:640px){.hc .ejer-fila{grid-template-columns:20px 84px minmax(0,1fr)}.hc .ejer-chips{grid-column:3 / -1;justify-content:flex-start}.hc .ejer-det{padding-left:46px}}
 .hc-ejer-marco{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--md-bg);z-index:var(--z-modal)}
 @media print{.hc .ejer{display:none!important}}
 
@@ -304,14 +321,13 @@
     <main>
       <div class="tiles" id="hc-tiles"></div>
 
-      <!-- Solo en la app instalada (el generador se publica con ella) y, hasta terminar la fase 3, solo para el administrador -->
-      <section class="card ejer" id="hc-ejer" data-rol="administrador" hidden>
+      <section class="card ejer" id="hc-ejer">
         <div class="ejer-cab" id="hc-ejerCab">
-          <span class="ic"><span class="i" aria-hidden="true">home_health</span></span><div class="ht"><h2>Ejercicios en casa</h2><span>Hojas para imprimir</span></div><span class="sp"></span>
+          <span class="ic"><span class="i" aria-hidden="true">home_health</span></span><div class="ht"><h2>Ejercicios en casa</h2><span id="hc-ejerSub">Cargando…</span></div><span class="sp"></span>
           <button type="button" class="btn tonal" id="hc-ejerNueva"><span class="i" aria-hidden="true">add</span>Nueva hoja</button>
           <button type="button" class="btn icon ejer-plegar" id="hc-ejerPlegar" aria-controls="hc-ejerCuerpo"><span class="i" aria-hidden="true">expand_more</span></button>
         </div>
-        <div class="ejer-cuerpo" id="hc-ejerCuerpo"><p class="ejer-vacio">De momento las hojas solo se imprimen. Cuando se guarden en la historia clínica, aparecerán aquí.</p></div>
+        <div class="ejer-cuerpo" id="hc-ejerCuerpo"></div>
       </section>
 
       <div class="notas" id="hc-notas">
@@ -810,7 +826,10 @@ window.PanelHC = {
 
   /* ---------- ejercicios en casa (sección 16 de CONTEXTO.md) ---------- */
   // El generador (pwa/generador-ejercicios.html) se abre a pantalla completa en un marco y habla con mensajes; nunca recibe el nombre ni datos clínicos.
-  var EJ_PLEGADO = 'hcEjerciciosPlegado', ejMarco = null, ejReloj = null;
+  // Solo se puede abrir en la app instalada (se publica con ella); en la web se ve el historial y se puede borrar.
+  var EJ_PLEGADO = 'hcEjerciciosPlegado', EJ_VISTAS = 3;
+  var ejHojas = null, ejDe = '', ejTurno = 0, ejAbierta = '', ejTodas = false;   // hojas del usuario ejDe; ejTurno descarta respuestas atrasadas
+  var ejMarco = null, ejPedido = null, ejReloj = null, ejDeshacer = null;
   function ejPlegar(si, recordar) {
     var t = si ? 'Desplegar ejercicios en casa' : 'Plegar ejercicios en casa', b = $('ejerPlegar');
     $('ejerCuerpo').hidden = si;
@@ -820,14 +839,81 @@ window.PanelHC = {
   function ejPreparar() {
     var si = false;
     try { si = localStorage.getItem(EJ_PLEGADO) === '1'; } catch (e) { /* sin almacenamiento */ }
-    $('ejer').hidden = !window.PWA;
     ejPlegar(si, false);
-    $('ejerNueva').onclick = ejAbrir;
+    $('ejerNueva').hidden = !window.PWA;
+    $('ejerNueva').onclick = function () { ejAbrir(null); };
     $('ejerCab').onclick = function (e) { if (!e.target.closest('#hc-ejerNueva')) ejPlegar(!$('ejerCuerpo').hidden, true); };   // toda la cabecera pliega, no solo la flecha
+    $('ejerCuerpo').onclick = ejClic;
+    if (ejDe === D.usuario.idPaciente && ejHojas) ejPintar();   // la ficha se repinta al refrescarse: no hace falta pedirlas otra vez
+    else ejCargar();
   }
-  function ejAbrir() {
+  function ejCargar() {
+    var id = D.usuario.idPaciente, turno = ++ejTurno;
+    if (ejDe !== id) { ejDe = id; ejHojas = null; ejAbierta = ''; ejTodas = false; }
+    llamar('obtenerEjerciciosWeb', [id]).then(function (r) {
+      if (turno !== ejTurno || !root.isConnected) return;
+      ejHojas = r.hojas; ejPintar();
+    }, function (e) {
+      if (turno !== ejTurno || !root.isConnected) return;
+      ejHojas = null; $('ejerSub').textContent = 'No se pudieron leer las hojas';
+      $('ejerCuerpo').innerHTML = '<p class="ejer-vacio">' + esc(e.message) + '</p><button type="button" class="ejer-mas" data-ej="reintentar">Reintentar</button>';
+    });
+  }
+  function ejFecha(x) { return fmtISO(x.fecha.slice(0, 10)); }
+  function ejPintar() {
+    var n = ejHojas.length, h = '';
+    $('ejerSub').textContent = n ? (n === 1 ? '1 hoja' : n + ' hojas') + ' · última, ' + ejFecha(ejHojas[0]) : 'Ninguna hoja todavía';
+    if (!n) h = '<p class="ejer-vacio">' + (window.PWA ? 'Las hojas que le des aparecerán aquí.' : 'Las hojas se hacen desde la app instalada y aparecerán aquí.') + '</p>';
+    (ejTodas ? ejHojas : ejHojas.slice(0, EJ_VISTAS)).forEach(function (x) {
+      var ab = x.id === ejAbierta, k = x.hoja ? x.hoja.items.length : 0, dato = ' data-id="' + esc(x.id) + '"';
+      h += '<div class="ejer-hoja"><button type="button" class="ejer-fila" data-ej="ver"' + dato + ' aria-expanded="' + ab + '"><span class="i" aria-hidden="true">chevron_right</span>' +
+        '<span class="ejer-fecha">' + ejFecha(x) + '</span><span class="ejer-tit">' + esc(x.titulo || 'Hoja sin plantilla') + '</span>' +
+        '<span class="ejer-chips">' + (k ? '<span class="hc-chip sm">' + k + (k === 1 ? ' ejercicio' : ' ejercicios') + '</span>' : '') +
+        (x.hoja && x.hoja.dias ? '<span class="hc-chip sm">' + esc(x.hoja.dias) + '</span>' : '') + '</span>' +
+        (x.motivo ? '<span class="ejer-motivo">' + esc(x.motivo) + '</span>' : '') + '</button>';
+      if (ab) h += '<div class="ejer-det"><ul>' + x.resumen.split('\n').map(function (l) {
+          var i = l.indexOf(':');
+          return '<li>' + (i < 0 ? esc(l) : '<b>' + esc(l.slice(0, i + 1)) + '</b>' + esc(l.slice(i + 1))) + '</li>';
+        }).join('') + '</ul><div class="ejer-bot">' +
+        (window.PWA && x.hoja ? '<button type="button" class="btn" data-ej="progresar"' + dato + ' title="Abre esta hoja para cambiarla o volver a imprimirla. La antigua no se toca."><span class="i" aria-hidden="true">trending_up</span>Progresar</button>' : '') +
+        '<button type="button" class="btn borrar" data-ej="borrar"' + dato + '><span class="i" aria-hidden="true">delete</span>Borrar</button></div></div>';
+      h += '</div>';
+    });
+    if (n > EJ_VISTAS) h += '<button type="button" class="ejer-mas" data-ej="todas">' + (ejTodas ? 'Ver solo las últimas' : 'Ver las ' + n + ' hojas') + '</button>';
+    $('ejerCuerpo').innerHTML = h;
+  }
+  function ejClic(e) {
+    var b = e.target.closest('[data-ej]'); if (!b) return;
+    var a = b.dataset.ej, foco = '';
+    if (a === 'reintentar') { ejCargar(); return; }
+    if (!ejHojas) return;
+    var x = ejHojas.filter(function (y) { return y.id === b.dataset.id; })[0];
+    if (a === 'todas') { ejTodas = !ejTodas; ejPintar(); foco = '.ejer-mas'; }
+    else if (!x) return;
+    else if (a === 'ver') { ejAbierta = ejAbierta === x.id ? '' : x.id; ejPintar(); foco = '.ejer-fila[data-id="' + x.id + '"]'; }
+    else if (a === 'progresar') ejAbrir(x);
+    else if (a === 'borrar') { b.disabled = true; ejBorrar(x, b); }
+    var f = foco && root.querySelector(foco); if (f) f.focus();   // al repintar se pierde el foco del teclado
+  }
+  function ejBorrar(x, boton) {
+    var id = ejDe;
+    llamar('eliminarEjerciciosWeb', [id, x.id]).then(function (r) {
+      if (!r.success) { aviso(r.message); if (root.isConnected) ejCargar(); return; }
+      if (root.isConnected && ejDe === id) { ejHojas = ejHojas && ejHojas.filter(function (y) { return y.id !== x.id; }); if (ejHojas) ejPintar(); ejCargar(); }
+      ejDeshacer = ejDeshacer || Deshacer.crear({ toast: document.getElementById('toastDeshacer'), alDeshacer: function (f) {
+        return llamar('restaurarEjerciciosWeb', [f.id, f.copia]).then(function () {
+          if (root.isConnected && ejDe === f.id) ejCargar();
+          return true;
+        }, function (err) { aviso('No se pudo recuperar la hoja. ' + err.message); return false; });
+      } });
+      ejDeshacer.mostrar({ id: id, copia: r.copia }, 'Hoja del ' + ejFecha(x) + ' borrada.');
+    }, function (err) { boton.disabled = false; aviso('No se pudo borrar la hoja. ' + err.message); });
+  }
+  function ejAbrir(x) {
     if (ejMarco || !D) return;
     volcarPendiente();
+    ejPedido = { idPaciente: D.usuario.idPaciente, abrir: { tipo: 'ejercicios:abrir', hoja: null } };
+    if (x) ejPedido.abrir = { tipo: 'ejercicios:abrir', hoja: x.hoja, idHoja: x.id, fecha: x.fecha.slice(0, 10), titulo: x.titulo, hombre: x.hoja.hombre === true };
     ejMarco = document.createElement('iframe');
     ejMarco.className = 'hc-ejer-marco'; ejMarco.title = 'Generador de hojas de ejercicios';
     ejMarco.src = 'generador-ejercicios.html?ficha=1';
@@ -843,10 +929,16 @@ window.PanelHC = {
   }
   function ejMensaje(ev) {
     if (!ejMarco || ev.source !== ejMarco.contentWindow || ev.origin !== location.origin || !ev.data || ev.data.v !== 1) return;
-    var m = ev.data, decir = function (o) { o.v = 1; ejMarco.contentWindow.postMessage(o, location.origin); };
-    if (m.tipo === 'ejercicios:listo') { clearTimeout(ejReloj); decir({ tipo: 'ejercicios:abrir', hoja: null }); }
-    else if (m.tipo === 'ejercicios:guardar') decir({ tipo: 'ejercicios:guardado', id: m.id, ok: false, error: 'De momento la hoja solo se imprime.' });   // fase 2: guardarla en el servidor
+    var m = ev.data, w = ejMarco.contentWindow, id = ejPedido.idPaciente;
+    var decir = function (o) { o.v = 1; if (ejMarco && ejMarco.contentWindow === w) w.postMessage(o, location.origin); };
+    if (m.tipo === 'ejercicios:listo') { clearTimeout(ejReloj); decir(ejPedido.abrir); }
     else if (m.tipo === 'ejercicios:cerrar') ejCerrar();
+    else if (m.tipo === 'ejercicios:guardar') {
+      llamar('guardarEjerciciosWeb', [id, { id: m.id, anterior: m.anterior, titulo: m.titulo, motivo: m.motivo, resumen: m.resumen, hoja: m.hoja }]).then(function () {
+        decir({ tipo: 'ejercicios:guardado', id: m.id, ok: true });
+        if (root.isConnected && ejDe === id) ejCargar();
+      }, function (e) { decir({ tipo: 'ejercicios:guardado', id: m.id, ok: false, error: e.message }); });
+    }
   }
 
   /* ---------- barra: volver / abrir en pestaña / imprimir ---------- */

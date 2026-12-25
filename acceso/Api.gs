@@ -68,6 +68,12 @@ function accesoAcciones_() {
     generarHistoriaClinicaWeb:             { fn: generarHistoriaClinicaWeb_, rol: 'usuario', registrar: true, entidad: a => a[0] },
     generarHistoriaClinicaRegistroUsuario: { fn: generarHistoriaClinicaRegistroUsuario_, rol: 'usuario', registrar: true, entidad: a => a[0] && a[0].idPaciente },
 
+    // Ejercicios en casa (historia/Ejercicios_Web.gs, sección 16). Al guardar solo se anotan identificadores; al borrar, la copia entera.
+    obtenerEjerciciosWeb:   { fn: obtenerEjerciciosWeb_, rol: 'usuario' },
+    guardarEjerciciosWeb:   { fn: guardarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: (a, r) => (r.corregida ? 'corregida: ' : 'nueva: ') + r.id },
+    eliminarEjerciciosWeb:  { fn: eliminarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: (a, r) => JSON.stringify(r.copia) },
+    restaurarEjerciciosWeb: { fn: restaurarEjerciciosWeb_, rol: 'usuario', registrar: true, entidad: a => a[0], detalle: a => a[1] && a[1].id },
+
     // Agenda (las citas van por su ID; se anotan las borradas, con su copia para recuperarlas, y las acciones en bloque)
     obtenerAgendaSemanaWeb:         { fn: obtenerAgendaSemanaWeb_, rol: 'usuario' },
     refrescarAgendaSemanaWeb:       { fn: obtenerAgendaSemanaWeb_, rol: 'usuario', renueva: false },   // recarga silenciosa: la puede lanzar el sondeo
